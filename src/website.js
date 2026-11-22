@@ -994,7 +994,11 @@ export default class Website {
       }
       return null
     }
-    return this.translateRoute(page.route)
+    // A static build's payload holds one concrete page per record, each a copy of the template
+    // with its id, and no template (`recordPageFor` above reads it the same way): the template's
+    // route is the one each record's link fills. ⛔ Until 2026-11-22 this returned the route of
+    // whichever copy the id map held last, and every record linked to that one record's page.
+    return this.translateRoute(page.dynamicContext?.templateRoute ?? page.route)
   }
 
   /**

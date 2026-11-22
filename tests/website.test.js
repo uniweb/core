@@ -300,6 +300,28 @@ describe('Website.resolveDetailPageTemplate', () => {
     expect(w.resolveDetailPageTemplate(null)).toBeNull()
     expect(w.resolveDetailPageTemplate(undefined)).toBeNull()
   })
+
+  // ⛔ Until 2026-11-22 a static build linked every record to the LAST record's page: its payload
+  // holds one concrete page per record, each a copy of the template with its stable id and its
+  // template's route as `dynamicContext.templateRoute`, and no template, so the id named the last
+  // copy, whose route has no `:slug` to fill.
+  it('resolves to the template route in a prerendered payload, where each record has its own page', () => {
+    const concrete = (slug) => ({
+      route: `/blog/${slug}`,
+      id: 'article-detail',
+      title: slug,
+      sections: [],
+      dynamicContext: { templateRoute: '/blog/:slug', params: { slug }, paramName: 'slug', paramValue: slug },
+    })
+    const w = new Website({
+      content: {
+        config: { name: 'T', defaultLanguage: 'en' },
+        theme: {},
+        pages: [{ route: '/', isIndex: true, title: 'Home', sections: [] }, concrete('first'), concrete('last')],
+      },
+    })
+    expect(w.resolveDetailPageTemplate('page:article-detail')).toBe('/blog/:slug')
+  })
 })
 
 
