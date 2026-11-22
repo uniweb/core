@@ -216,7 +216,13 @@ export default class EntityStore {
       dispatch: (request) => dispatcher.dispatch(request, ctx),
       // What the plan uses without asking, when it is held (`keyProgram`'s held steps).
       peek: (request) => dispatcher.peek?.(request, ctx),
-      onFailure: (key, cfg, message) => reportFetchFailure(this.dev, block, key, cfg, message),
+      // ⛔ A fetch its caller cancelled did not fail: its caller drops the answer. Under `uniweb dev`
+      // React's StrictMode mounts a block twice and cancels the first mount's fetch, so until
+      // 2026-11-22 every such block logged "failed …: aborted" while it rendered, and, the log being
+      // once per key per page, a real failure of the second mount then said nothing.
+      onFailure: (key, cfg, message) => {
+        if (!signal?.aborted) reportFetchFailure(this.dev, block, key, cfg, message)
+      },
     })
 
     this._applyRecordRoutes(data, this._configs(fills), block.website)

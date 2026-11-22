@@ -1124,6 +1124,31 @@ describe('⛔ a failed fetch delivers NOTHING under its key, and says so', () =>
     expect(lines[0]).toContain('down')
     error.mockRestore()
   })
+
+  it('in dev, a fetch its caller cancelled is not logged, and a real failure after it still is', async () => {
+    // React's StrictMode mounts a block twice under `uniweb dev`, cancelling the first mount's fetch.
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let calls = 0
+    const { entityStore, website } = makeHarness({
+      fetcherImpl: () => Promise.resolve(++calls === 1 ? { data: [], error: 'aborted' } : { data: [], error: 'down' }),
+      dev: true,
+    })
+    const page = makePage({ fetch: { path: '/data/dev-abort.json', as: 'devabort' }, route: '/y' })
+    const block = makeBlock({ page }, website)
+
+    const cancelled = new AbortController()
+    cancelled.abort()
+    const meta = declaring('devabort')
+    await entityStore.fetch(block, meta, { signal: cancelled.signal })
+    const after = () => error.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('content.data.devabort'))
+    expect(after()).toHaveLength(0)
+
+    await entityStore.fetch(block, meta)
+    expect(calls).toBe(2)
+    expect(after()).toHaveLength(1)
+    expect(after()[0]).toContain('down')
+    error.mockRestore()
+  })
 })
 
 describe('the record in hand reaches the detail address', () => {
