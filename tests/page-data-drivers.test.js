@@ -272,6 +272,27 @@ describe('a `single` key asks for one record', () => {
     expect(asked.mock.calls.map(([req]) => req.path)).toEqual(['/data/posts.json', '/data/posts/a.json', '/data/posts/b.json', '/data/posts/c.json'])
   })
 
+  it('a section\'s own fetch held as briefs (a static build): a whole key asks each record\'s own file', async () => {
+    const { entityStore, website, asked } = makeHarness({ answer: fileLane, config: { queries: { posts: { schema: '@/post' } } } })
+    const target = () => block({ fetch: LIST, heldData: { posts: NAMED }, page: page({ route: '/' }) }, website)
+    const meta = { data: { posts: { schema: '@/post', single: true, whole: true } } }
+    expect(entityStore.resolve(target(), meta).status).toBe('pending')
+    const result = await entityStore.fetch(target(), meta)
+    expect(asked.mock.calls.map(([req]) => req.path)).toEqual(['/data/posts/a.json'])
+    expect(result.data.posts).toEqual([{ $name: 'a', brief: { title: 'A' }, body: { text: 'Full' } }])
+    const again = entityStore.resolve(target(), meta)
+    expect(again.status).toBe('ready')
+    expect(again.data.posts).toEqual(result.data.posts)
+  })
+
+  it('CONTROL — a key that expects briefs is not planned: the section takes what it holds, with no request', async () => {
+    const { entityStore, website, asked } = makeHarness({ answer: fileLane, config: { queries: { posts: { schema: '@/post' } } } })
+    const target = () => block({ fetch: LIST, heldData: { posts: NAMED }, page: page({ route: '/' }) }, website)
+    const result = await entityStore.fetch(target(), { data: { posts: { schema: '@/post', single: true } } })
+    expect(asked).not.toHaveBeenCalled()
+    expect(result.data?.posts).toBeUndefined()
+  })
+
   it('a parametric page\'s record is still found in the query\'s whole set', async () => {
     const { entityStore, website, asked } = makeHarness({ answer: fileLane, config: { queries: { posts: { schema: '@/post' } } } })
     const target = () => block({ page: page({ parent: list, dynamicContext: on('c') }) }, website)

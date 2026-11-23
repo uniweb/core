@@ -92,9 +92,13 @@ export function blockFills({ declared, levels, holds = {}, queries = null, optio
   const out = new Map()
   if (!declared || declared.length === 0) return out
 
+  // A key the block holds is filled from what it holds (`@uniweb/runtime`'s prepare-props), except a key
+  // that expects whole records and holds only briefs — a static build's prerendered list — which is
+  // planned, so its records are completed whole (`keyProgram`).
+  const wholeKeys = new Set(declared.filter(([, , whole]) => whole === true).map(([key]) => key))
   const fills = fillDeclaredKeys(declared, levels, {
     queries,
-    held: declared.map(([key]) => key).filter((key) => holds[key] !== undefined),
+    held: declared.map(([key]) => key).filter((key) => holds[key] !== undefined && !(wholeKeys.has(key) && isBriefList(holds[key]))),
   })
   // where the first fetch of each key reaching the block sits — the one a held answer belongs to
   const firstOfKey = new Map()
@@ -390,8 +394,6 @@ export function* keyProgram(cfg, { dynamicContext = null, route = null, held = u
   const maybe = (request) => (opportunistic ? { request, optional: true } : request)
   /** A step answered from what is held, on both drivers: never dispatched, `{ missing: true }` when not held. */
   const fromHeld = (request) => ({ request, held: true })
-  // The block holds this fetch's answer already — a static build prerendered it.
-  if (held !== undefined) return { value: held }
 
   // ⭐ WHOLE OR BRIEF IS A QUESTION ABOUT RECORDS OF A DATA SCHEMA — the records service's, or a
   // compiled query's. An external query's records have none, so they have no brief: a list is what
@@ -408,6 +410,18 @@ export function* keyProgram(cfg, { dynamicContext = null, route = null, held = u
   // the answer cut to it here too, since a source need not honour `narrow` (a foundation's transport).
   const listed = single ? firstOnly(cfg) : cfg
   const cut = (data) => (single && Array.isArray(data) ? data.slice(0, 1) : data)
+
+  // The block holds this fetch's answer already — a static build prerendered it, as its compiled list
+  // holds it: briefs. ⭐ A key that expects whole records takes those briefs as the set to complete,
+  // each record asked for whole by its own request, as an answer fetched here is completed below; a
+  // held answer that is not a list of briefs (records already whole, or anything without a handle) is
+  // the answer as it is. ⛔ Until 2026-11-23 the held list was the answer whatever the key expected, so
+  // a section showing one record whole by its own fetch got the record's card and no body, on a
+  // static build only.
+  if (held !== undefined) {
+    if (whole && isBriefList(held)) return yield* wholeRecordsOf(cfg, cut(held))
+    return { value: held }
+  }
 
   if (current === 'exclude') {
     // The query's records without this page's, its `limit` counting the others.
@@ -560,6 +574,25 @@ function* ownRecord(cfg, dynamicContext, match, peekRecord, maybe) {
  * @param {*} records - the list's answer
  * @returns {Generator<Object[], { value?: *, error?: string, errorConfig?: Object }>}
  */
+/** A record as a list holds it: its card, with its handle, not yet asked for whole (`{ brief, body }`). */
+function isBrief(record) {
+  return !!record && typeof record === 'object' && !Array.isArray(record) &&
+    record.$name !== undefined && record.$name !== null && record.$name !== '' &&
+    record.brief === undefined && record.body === undefined
+}
+
+/**
+ * Whether a held value is a list of briefs: what a static build prerenders for a fetch, which a key
+ * expecting whole records completes rather than takes. Records already whole, a tagged data block, or
+ * anything without a handle is not.
+ *
+ * @param {*} value
+ * @returns {boolean}
+ */
+export function isBriefList(value) {
+  return Array.isArray(value) && value.length > 0 && value.every(isBrief)
+}
+
 function* wholeRecordsOf(cfg, records) {
   if (!Array.isArray(records)) return { value: null }
   if (records.length === 0) return { value: [] }
