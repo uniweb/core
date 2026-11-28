@@ -9,7 +9,7 @@ import {
   parseContent as parseSemanticContent,
   resolveAssetUrl
 } from '@uniweb/semantic-parser'
-import { normalizeTokenValue, isCssName, isCssValue } from '@uniweb/theming'
+import { normalizeTokenValue, normalizeColorValue, isCssName, isCssValue } from '@uniweb/theming'
 import { sectionDomId } from './section-id.js'
 import { liftInsets } from './insets.js'
 
@@ -882,7 +882,32 @@ export default class Block {
   }
 
   static normalizeBackground(raw, options) {
-    return Block.resolveBackgroundMedia(Block.normalizeBackgroundShape(raw), options)
+    return Block.resolveBackgroundMedia(Block.inThemeWords(Block.normalizeBackgroundShape(raw)), options)
+  }
+
+  /**
+   * A background's colors in the theme's words, as CSS: its color, its gradient's two ends and
+   * its overlay gradient's, each a palette shade (`primary-100`, `neutral-900/40`) or a semantic
+   * token (`section`, `muted`, `primary`…), so it follows the section's surface, the scheme and
+   * the palette (`normalizeColorValue`, @uniweb/theming). A CSS value an author wrote stays as
+   * written. ⛔ Until 2026-11-28 only the string shorthand read a palette name, and no form read a
+   * token's: `{ color: primary-600 }` and a gradient from `primary-100` drew nothing, so agents
+   * wrote `var(--…)` [Diego, 2026-11-28].
+   */
+  static inThemeWords(bg) {
+    if (!bg || typeof bg !== 'object') return bg
+    const color = (value) => (typeof value === 'string' ? normalizeColorValue(value) : value)
+    const ends = (gradient) =>
+      gradient && typeof gradient === 'object' && !Array.isArray(gradient)
+        ? { ...gradient, start: color(gradient.start), end: color(gradient.end) }
+        : gradient
+    let out = bg
+    if (typeof bg.color === 'string') out = { ...out, color: color(bg.color) }
+    if (bg.gradient && typeof bg.gradient === 'object') out = { ...out, gradient: ends(bg.gradient) }
+    if (bg.overlay?.gradient && typeof bg.overlay.gradient === 'object') {
+      out = { ...out, overlay: { ...bg.overlay, gradient: ends(bg.overlay.gradient) } }
+    }
+    return out
   }
 
   /**

@@ -179,7 +179,7 @@ export default class Theme {
    * theme.getContextClass('dark') // → "context-dark"
    */
   getContextClass(context) {
-    if (!VALID_CONTEXTS.includes(context)) {
+    if (!this.isValidContext(context)) {
       console.warn(`Invalid context: ${context}. Using 'light'.`)
       return 'context-light'
     }
@@ -193,7 +193,9 @@ export default class Theme {
    * @returns {boolean}
    */
   isValidContext(context) {
-    return VALID_CONTEXTS.includes(context)
+    // A surface of the site's own counts too: a name under `theme.yml` `contexts:`, which the
+    // processed theme carries beside the three built-in ones (@uniweb/theming, 2026-11-28).
+    return VALID_CONTEXTS.includes(context) || (typeof context === 'string' && Object.hasOwn(this._contexts, context))
   }
 
   /**
@@ -202,7 +204,7 @@ export default class Theme {
    * @returns {string[]}
    */
   getValidContexts() {
-    return [...VALID_CONTEXTS]
+    return [...new Set([...VALID_CONTEXTS, ...Object.keys(this._contexts)])]
   }
 
   // ============================================================
