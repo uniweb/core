@@ -111,6 +111,8 @@ export { resolveService, resolveServiceUrl, readServiceOptions } from './service
 export { applyBasePath } from './base-path.js'
 // A site's address and the absolute URLs stated on it — also the leaf `@uniweb/core/site-address`.
 export { siteAddress, pageUrl, absoluteUrl } from './site-address.js'
+// The @ids a page's structured data links its nodes by — the runtime's and kit's (`./structured-data-ids.js`).
+export { structuredDataIds } from './structured-data-ids.js'
 // The content parser and its sanitizer, for code a foundation BUNDLES (kit's `Render`, `Icon`,
 // `Scene`). A foundation leaves `@uniweb/core` for the runtime to supply, so what it takes from
 // here is the runtime's copy, the one Block parses every section with, never a second copy frozen

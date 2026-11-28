@@ -30,7 +30,15 @@ describe('normalizeSeo', () => {
       changefreq: null,
       priority: null,
       twitterHandle: null,
+      publisher: null,
     })
+  })
+
+  it('keeps who the site is for, for its structured data, and leaves out what is not usable', () => {
+    expect(normalizeSeo({ publisher: { type: 'Dentist', name: ' Calder Bay ', logo: '/logo.png', profiles: ['https://x.com/calder', 'calder'] } }).publisher)
+      .toEqual({ type: 'Dentist', name: 'Calder Bay', logo: '/logo.png', profiles: ['https://x.com/calder'] })
+    expect(normalizeSeo({ publisher: { type: 'not a type' } }).publisher).toEqual({ type: null, name: null, logo: null, profiles: [] })
+    expect(normalizeSeo({ publisher: 'Acme' }).publisher).toBeNull()
   })
 
   it('passes authored fields through, defaulting the rest', () => {
