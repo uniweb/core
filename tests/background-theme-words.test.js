@@ -47,3 +47,32 @@ describe('a background in the theme\'s words', () => {
     expect(bg({ color: 'rebeccapurple' }).color).toBe('rebeccapurple')
   })
 })
+
+describe('a pinned context that follows the scheme: its own colors are per scheme', () => {
+  it('medium: the context\'s own tokens are left to the stylesheet\'s per-scheme rules, not inlined', () => {
+    const t = Block.normalizeSectionTheme({ mode: 'medium', contexts: { medium: { section: 'neutral-200', dark: { section: 'neutral-800' } } } })
+    expect(t.followsScheme).toBe(true)
+    expect(t.effectiveTokens).toBeNull()
+    expect(t.overrides.contexts.medium).toEqual({ section: 'var(--neutral-200)' })
+    expect(t.overrides.darkContexts.medium).toEqual({ section: 'var(--neutral-800)' })
+  })
+
+  it('a token beside mode that the context does not set stays inline, for any scheme', () => {
+    const t = Block.normalizeSectionTheme({ mode: 'medium', link: 'primary-700', contexts: { medium: { section: 'neutral-200' } } })
+    expect(t.effectiveTokens).toEqual({ link: 'var(--primary-700)' })
+  })
+
+  it('light and dark pinned are the scheme\'s own: their tokens stay inline, as before', () => {
+    const t = Block.normalizeSectionTheme({ mode: 'dark', contexts: { dark: { section: 'primary-950' } } })
+    expect(t.followsScheme).toBe(false)
+    expect(t.effectiveTokens).toEqual({ section: 'var(--primary-950)' })
+  })
+
+  it('a site\'s own context follows the scheme where the theme gives it a dark version', () => {
+    expect(Block.contextFollowsScheme('brand', { darkContexts: { brand: {} } })).toBe(true)
+    expect(Block.contextFollowsScheme('brand', { contexts: { brand: { section: 'x', dark: { section: 'y' } } } })).toBe(true)
+    expect(Block.contextFollowsScheme('mint', { contexts: { mint: { section: 'x' } } })).toBe(false)
+    expect(Block.contextFollowsScheme('dark', {})).toBe(false)
+    expect(Block.contextFollowsScheme('medium', {})).toBe(true)
+  })
+})

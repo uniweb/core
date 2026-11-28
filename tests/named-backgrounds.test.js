@@ -1,6 +1,6 @@
 /**
  * A named background (`background: glow`): defined once by the site's theme or the foundation and
- * picked by name, drawn as any background is, its `surface` applied where the section names no
+ * picked by name, drawn as any background is, its `theme` applied where the section names no
  * theme [2026-11-28]. The site's theme wins over the foundation's definition of the same name.
  */
 import { describe, it, expect, afterEach } from 'vitest'
@@ -13,15 +13,15 @@ afterEach(() => {
 })
 
 describe('Block.namedBackground', () => {
-  it('the site\'s theme defines it: its value, and the surface it needs', () => {
-    const named = Block.namedBackground('night', website({ night: { image: '/n.jpg', overlay: 0.5, surface: 'dark' } }))
-    expect(named).toEqual({ value: { image: '/n.jpg', overlay: 0.5 }, surface: 'dark' })
+  it('the site\'s theme defines it: its value, and the theme it needs', () => {
+    const named = Block.namedBackground('night', website({ night: { image: '/n.jpg', overlay: 0.5, theme: 'dark' } }))
+    expect(named).toEqual({ value: { image: '/n.jpg', overlay: 0.5 }, theme: 'dark' })
   })
 
   it('the foundation defines it, and the site\'s theme wins over it', () => {
     globalThis.uniweb = { foundationConfig: { backgrounds: { dots: { color: 'card' }, night: { color: 'neutral-950' } } } }
-    expect(Block.namedBackground('dots', website({}))).toEqual({ value: { color: 'card' }, surface: undefined })
-    expect(Block.namedBackground('night', website({ night: '/n.jpg' }))).toEqual({ value: '/n.jpg', surface: undefined })
+    expect(Block.namedBackground('dots', website({}))).toEqual({ value: { color: 'card' }, theme: undefined })
+    expect(Block.namedBackground('night', website({ night: '/n.jpg' }))).toEqual({ value: '/n.jpg', theme: undefined })
   })
 
   it('a name nothing defines is not one, and a value that is no name never is', () => {
@@ -36,14 +36,14 @@ describe('a section naming one', () => {
   const block = (params, backgrounds) =>
     new Block({ type: 'Hero', params, content: {} }, 'b0', { website: website(backgrounds), parseOptions: () => ({}) })
 
-  it('draws its value, in the theme\'s words, and reads in its surface', () => {
-    const b = block({ background: 'night' }, { night: { gradient: { start: 'primary-900', end: 'neutral-950' }, surface: 'dark' } })
+  it('draws its value, in the theme\'s words, and reads in its theme', () => {
+    const b = block({ background: 'night' }, { night: { gradient: { start: 'primary-900', end: 'neutral-950' }, theme: 'dark' } })
     expect(b.background).toMatchObject({ mode: 'gradient', gradient: { start: 'var(--primary-900)', end: 'var(--neutral-950)' } })
     expect(b.themeName).toBe('dark')
   })
 
-  it('the section\'s own theme wins over the surface the background names', () => {
-    const b = block({ background: 'night', theme: 'light' }, { night: { color: 'neutral-950', surface: 'dark' } })
+  it('the section\'s own theme wins over the theme the background names', () => {
+    const b = block({ background: 'night', theme: 'light' }, { night: { color: 'neutral-950', theme: 'dark' } })
     expect(b.themeName).toBe('light')
   })
 
@@ -56,16 +56,16 @@ describe('a section naming one', () => {
 describe('a foundation\'s own CSS art', () => {
   it('a class its stylesheet draws, alone or over a layer', () => {
     globalThis.uniweb = { foundationConfig: { backgrounds: { dots: { className: 'bg-dots' }, glow: { color: 'card', className: 'bg-glow' } } } }
-    expect(Block.namedBackground('dots', website({}))).toEqual({ value: { className: 'bg-dots', mode: 'art' }, surface: undefined })
+    expect(Block.namedBackground('dots', website({}))).toEqual({ value: { className: 'bg-dots', mode: 'art' }, theme: undefined })
     expect(Block.normalizeBackground(Block.namedBackground('glow', website({})).value)).toMatchObject({ mode: 'color', color: 'var(--card)', className: 'bg-glow' })
   })
 
   it('a site\'s theme names no class: content and theme hold no CSS', () => {
-    expect(Block.namedBackground('dots', website({ dots: { className: 'bg-dots' } }))).toEqual({ value: null, surface: undefined })
+    expect(Block.namedBackground('dots', website({ dots: { className: 'bg-dots' } }))).toEqual({ value: null, theme: undefined })
   })
 
   it('a class that is no class name is left out', () => {
     globalThis.uniweb = { foundationConfig: { backgrounds: { x: { className: 'a"><script>' } } } }
-    expect(Block.namedBackground('x', website({}))).toEqual({ value: null, surface: undefined })
+    expect(Block.namedBackground('x', website({}))).toEqual({ value: null, theme: undefined })
   })
 })

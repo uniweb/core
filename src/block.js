@@ -144,11 +144,17 @@ export default class Block {
     //   'medium'   = Pinned to dim context
     //   'dark'     = Pinned to dark context
     // A named background (`background: glow`): the site's theme's, else the foundation's, with the
-    // surface it needs where the section names none (`namedBackground`, 2026-11-28).
+    // theme it needs where the section names none (`namedBackground`, 2026-11-28).
     const named = Block.namedBackground(rawBg, this.website)
-    const theme = Block.normalizeSectionTheme(rawTheme ?? named?.surface)
+    const themeData = this.website?.themeData
+    const theme = Block.normalizeSectionTheme(rawTheme ?? named?.theme, (name) => Block.contextFollowsScheme(name, themeData))
     this.themeName = theme.mode
     this.themeOverrides = theme.overrides
+    // Whether the context the section pins follows the site's scheme — `medium`, and a site's own
+    // with a dark version — so its own colors for that context are the light scheme's, and its
+    // `dark:` ones the dark scheme's (`@uniweb/theming`'s section overrides), as an Auto section's
+    // are (2026-11-28).
+    this.themeFollowsScheme = theme.followsScheme
     // The tokens in effect whatever the scheme (`normalizeSectionTheme`): the renderers apply
     // them inline on the section, and a neighbour reads them through `getBlockInfo()`.
     this.contextOverrides = theme.effectiveTokens
@@ -834,9 +840,12 @@ export default class Block {
    *   follows the site, those beside `mode` it sets in no context — or null. The renderers
    *   apply them inline, so they reach the page even where a host places no page stylesheet.
    */
-  static normalizeSectionTheme(raw) {
-    if (raw === undefined || raw === null || raw === '') return { mode: '', overrides: null, effectiveTokens: null }
-    if (typeof raw !== 'object' || Array.isArray(raw)) return { mode: String(raw), overrides: null, effectiveTokens: null }
+  static normalizeSectionTheme(raw, follows = (name) => name === 'medium') {
+    if (raw === undefined || raw === null || raw === '') return { mode: '', overrides: null, effectiveTokens: null, followsScheme: false }
+    if (typeof raw !== 'object' || Array.isArray(raw)) {
+      const mode = String(raw)
+      return { mode, overrides: null, effectiveTokens: null, followsScheme: Boolean(follows(mode)) }
+    }
 
     const { mode, colors, contexts, vars, ...tokens } = raw
     // A token is written into the page — inline on the section and in its stylesheet — so
@@ -857,53 +866,68 @@ export default class Block {
     const nonEmpty = (map) =>
       map && typeof map === 'object' && !Array.isArray(map) && Object.keys(map).length > 0 ? { ...map } : null
 
+    // A context's map may hold `dark:`, its version under a dark scheme, as `theme.yml`'s does —
+    // read for a context that follows the scheme (`medium`, a site's own with a dark version).
     const byContext = {}
+    const darkByContext = {}
     if (contexts && typeof contexts === 'object') {
       for (const [context, map] of Object.entries(contexts)) {
         const normalized = tokenMap(map)
         if (normalized) byContext[context] = normalized
+        const dark = map && typeof map === 'object' && !Array.isArray(map) ? tokenMap(map.dark) : null
+        if (dark) darkByContext[context] = dark
       }
     }
     const overrides = {
       colors: nonEmpty(colors),
       contexts: Object.keys(byContext).length > 0 ? byContext : null,
+      ...(Object.keys(darkByContext).length > 0 && { darkContexts: darkByContext }),
       vars: nonEmpty(vars),
       tokens: tokenMap(tokens),
     }
     const pinned = typeof mode === 'string' ? mode : ''
+    const followsScheme = Boolean(pinned && follows(pinned))
     // A context's own token beats one written beside `mode`, as in the page stylesheet. A
     // section that follows the site has no context of its own, so a token it also sets per
-    // context is left to the stylesheet's per-scheme rules rather than applied here.
+    // context is left to the stylesheet's per-scheme rules rather than applied here. ⭐ So is a
+    // pinned context that follows the scheme: its own tokens are the light scheme's and its
+    // `dark:` ones the dark scheme's, in the stylesheet, and only a token beside `mode` that
+    // neither sets is applied here. ⛔ For an hour of 2026-11-28 (1.37.0) a `medium` section's own
+    // colors were applied in both schemes, over `medium`'s dark text: a light band, light text.
     const perContext = new Set(Object.values(byContext).flatMap((map) => Object.keys(map)))
-    const effective = pinned
-      ? { ...(overrides.tokens || {}), ...(byContext[pinned] || {}) }
-      : Object.fromEntries(Object.entries(overrides.tokens || {}).filter(([name]) => !perContext.has(name)))
+    const ownPerScheme = new Set([...Object.keys(byContext[pinned] || {}), ...Object.keys(darkByContext[pinned] || {})])
+    const effective = !pinned
+      ? Object.fromEntries(Object.entries(overrides.tokens || {}).filter(([name]) => !perContext.has(name)))
+      : followsScheme
+        ? Object.fromEntries(Object.entries(overrides.tokens || {}).filter(([name]) => !ownPerScheme.has(name)))
+        : { ...(overrides.tokens || {}), ...(byContext[pinned] || {}) }
     return {
       mode: pinned,
       overrides: Object.values(overrides).some(Boolean) ? overrides : null,
       effectiveTokens: Object.keys(effective).length > 0 ? effective : null,
+      followsScheme,
     }
   }
 
   /**
    * A background a section names (`background: glow`), defined once: by the site's theme
    * (`theme.yml` `backgrounds:`), which wins, else by the foundation (`main.js` `backgrounds:`, its
-   * lean copy in `foundationConfig`). Its value is drawn as any background is; its `surface`, the
+   * lean copy in `foundationConfig`). Its value is drawn as any background is; its `theme`, the
    * context it reads in, applies where the section's own `theme:` names none. A name nothing
    * defines is not one: the value is read as written, a color in the theme's words included.
    *
    * @param {unknown} raw - the section's `background` as written
    * @param {Object} [website]
-   * @returns {{ value: string|Object|null, surface: string|undefined }|null}
+   * @returns {{ value: string|Object|null, theme: string|undefined }|null}
    */
   static namedBackground(raw, website) {
     if (typeof raw !== 'string' || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(raw)) return null
     const lookup = (map) => (map && typeof map === 'object' && Object.hasOwn(map, raw) ? map[raw] : undefined)
     const fromSite = lookup(website?.themeData?.backgrounds)
     const definition = fromSite ?? lookup(globalThis.uniweb?.foundationConfig?.backgrounds)
-    if (typeof definition === 'string') return definition.trim() ? { value: definition, surface: undefined } : null
+    if (typeof definition === 'string') return definition.trim() ? { value: definition, theme: undefined } : null
     if (!definition || typeof definition !== 'object' || Array.isArray(definition)) return null
-    const { surface, className, label: _label, description: _description, preview: _preview, ...value } = definition
+    const { theme, className, label: _label, description: _description, preview: _preview, ...value } = definition
     // ⭐ A foundation's own CSS art: a class its stylesheet draws on the background's layer, with
     // the section's tokens (a dot grid, a glow). Only a foundation's definition names one: content
     // and a site's theme hold no CSS. With no other layer it is drawn alone (`mode: 'art'`).
@@ -914,8 +938,26 @@ export default class Block {
     }
     return {
       value: Object.keys(value).length > 0 ? value : null,
-      surface: typeof surface === 'string' && surface ? surface : undefined,
+      theme: typeof theme === 'string' && theme ? theme : undefined,
     }
+  }
+
+  /**
+   * Whether a context follows the site's scheme: `medium` does, with a version for each; a site's
+   * own does when `theme.yml` gives it `dark:` (`darkContexts` once processed, its `dark` key as
+   * written before); `light` and `dark` are the scheme's own two and never do.
+   *
+   * @param {string} name
+   * @param {Object} [themeData] - the website's theme, processed or as written
+   * @returns {boolean}
+   */
+  static contextFollowsScheme(name, themeData) {
+    if (name === 'medium') return true
+    if (!name || name === 'light' || name === 'dark') return false
+    const processed = themeData?.darkContexts
+    if (processed && typeof processed === 'object' && Object.hasOwn(processed, name)) return true
+    const written = themeData?.contexts && Object.hasOwn(themeData.contexts, name) ? themeData.contexts[name] : null
+    return Boolean(written && typeof written === 'object' && written.dark && typeof written.dark === 'object')
   }
 
   static normalizeBackground(raw, options) {
