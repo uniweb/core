@@ -143,7 +143,10 @@ export default class Block {
     //   'light'    = Pinned to light context
     //   'medium'   = Pinned to dim context
     //   'dark'     = Pinned to dark context
-    const theme = Block.normalizeSectionTheme(rawTheme)
+    // A named background (`background: glow`): the site's theme's, else the foundation's, with the
+    // surface it needs where the section names none (`namedBackground`, 2026-11-28).
+    const named = Block.namedBackground(rawBg, this.website)
+    const theme = Block.normalizeSectionTheme(rawTheme ?? named?.surface)
     this.themeName = theme.mode
     this.themeOverrides = theme.overrides
     // The tokens in effect whatever the scheme (`normalizeSectionTheme`): the renderers apply
@@ -153,7 +156,8 @@ export default class Block {
     // What the runtime draws behind the section — normalized once (its shape, and store-held
     // assets resolved to URLs) for every renderer, and for a component that draws it itself
     // (`background: 'self'` in `meta.js`, with kit's `SectionBackground`).
-    this.background = rawBg ? Block.normalizeBackground(rawBg, this.parseOptions()) : null
+    const backgroundValue = named ? named.value : rawBg
+    this.background = backgroundValue ? Block.normalizeBackground(backgroundValue, this.parseOptions()) : null
 
     // Values for the CSS variables the component declares in `meta.js` `vars:` — merged into
     // `componentVars` when the component is known (`initComponent`).
@@ -878,6 +882,39 @@ export default class Block {
       mode: pinned,
       overrides: Object.values(overrides).some(Boolean) ? overrides : null,
       effectiveTokens: Object.keys(effective).length > 0 ? effective : null,
+    }
+  }
+
+  /**
+   * A background a section names (`background: glow`), defined once: by the site's theme
+   * (`theme.yml` `backgrounds:`), which wins, else by the foundation (`main.js` `backgrounds:`, its
+   * lean copy in `foundationConfig`). Its value is drawn as any background is; its `surface`, the
+   * context it reads in, applies where the section's own `theme:` names none. A name nothing
+   * defines is not one: the value is read as written, a color in the theme's words included.
+   *
+   * @param {unknown} raw - the section's `background` as written
+   * @param {Object} [website]
+   * @returns {{ value: string|Object|null, surface: string|undefined }|null}
+   */
+  static namedBackground(raw, website) {
+    if (typeof raw !== 'string' || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(raw)) return null
+    const lookup = (map) => (map && typeof map === 'object' && Object.hasOwn(map, raw) ? map[raw] : undefined)
+    const fromSite = lookup(website?.themeData?.backgrounds)
+    const definition = fromSite ?? lookup(globalThis.uniweb?.foundationConfig?.backgrounds)
+    if (typeof definition === 'string') return definition.trim() ? { value: definition, surface: undefined } : null
+    if (!definition || typeof definition !== 'object' || Array.isArray(definition)) return null
+    const { surface, className, label: _label, description: _description, preview: _preview, ...value } = definition
+    // ⭐ A foundation's own CSS art: a class its stylesheet draws on the background's layer, with
+    // the section's tokens (a dot grid, a glow). Only a foundation's definition names one: content
+    // and a site's theme hold no CSS. With no other layer it is drawn alone (`mode: 'art'`).
+    if (fromSite === undefined && typeof className === 'string' && /^-?[A-Za-z_][\w-]*(?: -?[A-Za-z_][\w-]*)*$/.test(className)) {
+      value.className = className
+      const layered = ['mode', 'color', 'gradient', 'image', 'video', 'src', 'sources'].some((key) => value[key] !== undefined)
+      if (!layered) value.mode = 'art'
+    }
+    return {
+      value: Object.keys(value).length > 0 ? value : null,
+      surface: typeof surface === 'string' && surface ? surface : undefined,
     }
   }
 
