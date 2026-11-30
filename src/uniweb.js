@@ -105,7 +105,7 @@ export default class Uniweb {
     // `defaultInsets` above.
     this.tracking = null
 
-    // The site's client for its `backend` service. `@uniweb/api`, which the
+    // The site's client for its `backend` service. `@uniweb/sdk`, which the
     // foundation bundles, makes it the first time one is needed and keeps it
     // here. It lasts the whole visit: this singleton is made once, every page
     // renders on it, so the session and the reads the client holds carry from
