@@ -679,10 +679,12 @@ export default class Block {
 
   /**
    * Whether the header lies over this section on its page: the section asks (`underHeader`, its
-   * author's setting or its type's default), it opens the page, and the page has a header — its
-   * layout's area named `header`, holding sections. One rule for the runtime, which lays the
-   * header over the section, and for a header, which reads it on its next block
-   * (`getBlockInfo().underHeader`) to paint itself see-through.
+   * author's setting or its type's default), it opens the page, the page's layout lets a section lie
+   * under its header, and the page has a header — its layout's area named `header`, holding
+   * sections. A layout that sets its body beside its header, such as one with a sidebar, says no
+   * section lies under it: `underHeader: false` in its `meta.js`, whatever a section asks. One rule
+   * for the runtime, which lays the header over the section, and for a header, which reads it on
+   * its next block (`getBlockInfo().underHeader`) to paint itself see-through.
    *
    * ⛔ Until 2026-11-06 a header read the section's setting alone, so a header in an area named
    * otherwise, which the runtime never lays over anything, painted itself see-through in the flow.
@@ -692,6 +694,7 @@ export default class Block {
   liesUnderHeader() {
     const page = this.page
     if (!this.underHeader || !page || page.getBodyBlocks?.()?.[0] !== this) return false
+    if (this.website?.getLayoutMeta?.(page.getLayoutName?.())?.underHeader === false) return false
     const header = page.getLayoutAreas?.()?.header
     return Array.isArray(header) && header.length > 0
   }

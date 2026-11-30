@@ -309,6 +309,29 @@ describe('block.underHeader and block.height (2026-11-06)', () => {
     expect(block.getBlockInfo().underHeader).toBe(false)
   })
 
+  // A layout reads as its meta's lean schema (`website.getLayoutMeta`), named by the page's layout.
+  const laidOut = (block, meta) => {
+    block.page.getLayoutName = () => 'SidebarLayout'
+    block.website.getLayoutMeta = (name) => (name === 'SidebarLayout' ? meta : null)
+    return block
+  }
+
+  it('⭐ the header lies over no section on a page whose layout sets its body beside the header — `underHeader: false` in the layout’s meta, whatever the section asks', () => {
+    const block = laidOut(placed(initialized({}, { underHeader: true })), { underHeader: false })
+    expect(block.underHeader).toBe(true)
+    expect(block.liesUnderHeader()).toBe(false)
+    expect(block.getBlockInfo().underHeader).toBe(false)
+  })
+
+  it.each([
+    ['declares nothing', null],
+    ['declares other things', { scroll: 'main' }],
+    ['says true, which is no answer', { underHeader: true }],
+  ])('CONTROL — a layout that %s leaves it to the section', (_, meta) => {
+    const block = laidOut(placed(initialized({}, { underHeader: true })), meta)
+    expect(block.liesUnderHeader()).toBe(true)
+  })
+
   it('CONTROL — a type that declares neither lies under no header, and has no height', () => {
     const block = initialized({}, {})
     expect(block.underHeader).toBe(false)
