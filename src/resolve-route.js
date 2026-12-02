@@ -482,14 +482,6 @@ function redirect(location, status, reason) {
  * authored `redirect:`, a page with no content of its own — a mailed link lost its token before any
  * code could read it.
  *
- * ⭐ **WRITTEN AS A URL**, as every address framework writes is (`pageUrl`, `@uniweb/core/site-address`):
- * a route's characters a URL path cannot hold are percent-encoded, so `/fr/À-propos-d'Uniweb` goes
- * out as `/fr/%C3%80-propos-d'Uniweb`, as the page's canonical link and the sitemap write it, and an
- * escape already there is kept (`/c%C5%93ur`). A host sends this as the `Location` header, which
- * holds a URI reference (RFC 9110 § 10.2.2), and a browser parses a raw one to the same URL, so the
- * runtime navigating to it lands where it did. ⛔ Until 2026-12-01 the route went out raw, and a host
- * sent its UTF-8 bytes in the header, where the page's canonical link wrote it encoded.
- *
  * @param {string} location - a redirect's `location`
  * @param {{ search?: string, hash?: string }} [request] - the request's query (`?…`) and fragment
  *   (`#…`) — a `Location` will do
@@ -497,46 +489,25 @@ function redirect(location, status, reason) {
  * @returns {string}
  */
 export function carryQuery(location, { search = '', hash = '' } = {}, origin = null) {
-  if (typeof location !== 'string' || !location) return location
   const query = search && search !== '?' ? (search.startsWith('?') ? search : `?${search}`) : ''
   const fragment = hash && hash !== '#' ? (hash.startsWith('#') ? hash : `#${hash}`) : ''
-  if ((!query && !fragment) || !onOrigin(location, origin)) return asUrl(location)
+  if (typeof location !== 'string' || !location || (!query && !fragment)) return location
+  if (location.startsWith('//') || HAS_SCHEME.test(location)) {
+    let target = null
+    try {
+      target = origin ? new URL(location, origin) : null
+    } catch {
+      target = null
+    }
+    if (!target || target.origin !== origin) return location
+  }
   const cut = location.indexOf('#')
   const path = cut < 0 ? location : location.slice(0, cut)
   const own = cut < 0 ? '' : location.slice(cut)
-  return asUrl(path + (path.includes('?') ? '' : query) + (own || fragment))
+  return path + (path.includes('?') ? '' : query) + (own || fragment)
 }
 
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i
-
-/** Whether a location stays on the site's origin: a path does; a URL only when its origin is `origin`. */
-function onOrigin(location, origin) {
-  if (!location.startsWith('//') && !HAS_SCHEME.test(location)) return true
-  try {
-    return !!origin && new URL(location, origin).origin === origin
-  } catch {
-    return false
-  }
-}
-
-/**
- * A location as the URL parser writes it, which is what a browser makes of it and how `pageUrl`
- * writes a page's address: a path from the root, a protocol-relative URL or one with a scheme, each
- * kept that kind. Anything else, and a URL that doesn't parse, goes as written.
- */
-function asUrl(location) {
-  try {
-    if (location.startsWith('//')) return new URL(`https:${location}`).href.slice('https:'.length)
-    if (HAS_SCHEME.test(location)) return new URL(location).href
-    if (location.startsWith('/')) {
-      const url = new URL(location, 'https://site.invalid')
-      return url.href.slice(url.origin.length)
-    }
-  } catch {
-    // not a URL the parser takes: as written
-  }
-  return location
-}
 
 /**
  * An authored `redirect:` resolved against the page that carries it, as a browser resolves a

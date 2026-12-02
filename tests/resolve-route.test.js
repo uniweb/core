@@ -9,7 +9,6 @@
 import { describe, it, expect } from 'vitest'
 import Website from '../src/website.js'
 import { resolveRoute, routeIndex, localeOfPath, localeUrl, landingRoute, authoredRedirectTarget, carryQuery } from '../src/resolve-route.js'
-import { pageUrl } from '../src/site-address.js'
 
 const page = (route, extra = {}) => ({ route, title: route, sections: [{ type: 'Text' }], ...extra })
 const empty = (route, extra = {}) => ({ route, title: route, sections: [], hasContent: false, ...extra })
@@ -332,35 +331,6 @@ describe('carryQuery — what the visitor asked with rides along a redirect', ()
     expect(carryQuery('http://example.com/welcome', { search: '?verify=abc' }, ORIGIN)).toBe('http://example.com/welcome')
     // With no origin to compare with, a location with a scheme is taken to be elsewhere.
     expect(carryQuery('https://example.com/welcome', { search: '?verify=abc' })).toBe('https://example.com/welcome')
-  })
-
-  // ⭐ A host sends this as the `Location` header, a URI reference (RFC 9110 § 10.2.2). ⛔ Until
-  // 2026-12-01 a route went out raw, and a host sent `location: /fr/À-propos-d'Uniweb` with its `À`
-  // as UTF-8 bytes, where the page's canonical link wrote it encoded.
-  it('writes the location as a URL, as the page\'s canonical link writes the same route', () => {
-    const route = "/fr/À-propos-d'Uniweb"
-    expect(carryQuery(route, {}, ORIGIN)).toBe("/fr/%C3%80-propos-d'Uniweb")
-    expect(carryQuery(route, { search: '?q=1' }, ORIGIN)).toBe("/fr/%C3%80-propos-d'Uniweb?q=1")
-    expect(carryQuery(route, { search: '?q=1' }, ORIGIN)).toBe(new URL(pageUrl('https://example.com/', route)).pathname + '?q=1')
-    expect(carryQuery('/Délégation-de-compte', {}, ORIGIN)).toBe('/D%C3%A9l%C3%A9gation-de-compte')
-  })
-
-  it('keeps an escape already there, and what a URL keeps as it is', () => {
-    expect(carryQuery('/c%C5%93ur', { search: '?q=1' }, ORIGIN)).toBe('/c%C5%93ur?q=1')
-    expect(carryQuery('/odd/a//b/', {}, ORIGIN)).toBe('/odd/a//b/')
-    expect(carryQuery('/a?', {}, ORIGIN)).toBe('/a?')
-  })
-
-  it('writes a location elsewhere as a URL too, and carries nothing onto it', () => {
-    expect(carryQuery('https://elsewhere.org/café', { search: '?reset=secret' }, ORIGIN)).toBe('https://elsewhere.org/caf%C3%A9')
-    expect(carryQuery('//elsewhere.org/café', { search: '?reset=secret' }, ORIGIN)).toBe('//elsewhere.org/caf%C3%A9')
-    expect(carryQuery('https://example.com/café', { search: '?q=1' }, ORIGIN)).toBe('https://example.com/caf%C3%A9?q=1')
-  })
-
-  it('leaves what the URL parser does not take as written', () => {
-    expect(carryQuery('https://', { search: '?q=1' }, ORIGIN)).toBe('https://')
-    expect(carryQuery('', { search: '?q=1' }, ORIGIN)).toBe('')
-    expect(carryQuery(null, { search: '?q=1' }, ORIGIN)).toBe(null)
   })
 })
 
