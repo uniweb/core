@@ -379,8 +379,9 @@ export function landingRoute(site, page, seen = new Set()) {
  * `status` is what a host that sends one sends. A static host has its own ways to say each kind.
  *
  * ⭐ **A redirect's `location` names nothing of the request's query or fragment** — a path in, a
- * location out. `carryQuery` adds them, as the runtime does before it navigates and as a host that
- * answers with an HTTP redirect should, so a link's parameters reach the page the visitor lands on.
+ * location out. `carryQuery` adds them, as the runtime does before it navigates, so a link's
+ * parameters reach the page the visitor lands on. A server that answers with an HTTP redirect sends
+ * `redirectLocation`'s, which is `carryQuery`'s written as a URL.
  *
  * @param {Object} site - one locale's site content (`{ pages, config, notFound? }`), or its `routeIndex`
  * @param {string} path - the request path, with any deployment base removed
@@ -482,6 +483,9 @@ function redirect(location, status, reason) {
  * authored `redirect:`, a page with no content of its own — a mailed link lost its token before any
  * code could read it.
  *
+ * The location comes back as given, a route's characters included, since a browser writes the URL
+ * itself when it navigates. What a server sends as a `Location` header is `redirectLocation`'s.
+ *
  * @param {string} location - a redirect's `location`
  * @param {{ search?: string, hash?: string }} [request] - the request's query (`?…`) and fragment
  *   (`#…`) — a `Location` will do
@@ -508,6 +512,52 @@ export function carryQuery(location, { search = '', hash = '' } = {}, origin = n
 }
 
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i
+
+/**
+ * ⭐ **THE `Location` A SERVER SENDS FOR A REDIRECT** — `carryQuery`'s result, written as a URL, as
+ * every address framework writes is (`pageUrl`, `@uniweb/core/site-address`). A route's characters
+ * a URL cannot hold are percent-encoded, so `/fr/À-propos-d'Uniweb` goes out as
+ * `/fr/%C3%80-propos-d'Uniweb`, as the page's canonical link and the sitemap write it. An escape
+ * already there is kept (`/c%C5%93ur`). A location on another origin is written as a URL too, with
+ * nothing carried onto it. A `Location` header holds a URI reference (RFC 9110 § 10.2.2).
+ *
+ * A function of its own, and not in core's index, so that no page carries it: the runtime calls
+ * `carryQuery` before it navigates, and a browser writes the URL itself. ⛔ Until 2026-12-01 a host
+ * sent `carryQuery`'s, and a route's UTF-8 went out raw in the header, where the page's canonical
+ * link wrote it encoded.
+ *
+ * @param {string} location - a redirect's `location`
+ * @param {{ search?: string, hash?: string }} [request] - the request's query (`?…`), as for
+ *   `carryQuery`; a server receives no fragment
+ * @param {string|null} [origin] - the site's origin (`https://example.com`)
+ * @returns {string}
+ */
+export function redirectLocation(location, request, origin = null) {
+  const carried = carryQuery(location, request, origin)
+  return typeof carried === 'string' && carried ? asUrl(carried) : carried
+}
+
+/**
+ * A location as the URL parser writes it, which is what a browser makes of it: a path from the
+ * root, a protocol-relative URL and one with a scheme each stay that kind, and a path a browser
+ * reads as another host (`/\elsewhere.org`) is written as the protocol-relative URL it reads.
+ * Anything else, and what the parser refuses, goes as written.
+ */
+function asUrl(location) {
+  try {
+    if (location.startsWith('//')) return new URL(`https:${location}`).href.slice('https:'.length)
+    if (HAS_SCHEME.test(location)) return new URL(location).href
+    if (location.startsWith('/')) {
+      const url = new URL(location, SOME_ORIGIN)
+      return url.href.slice(url.origin === SOME_ORIGIN ? url.origin.length : 'https:'.length)
+    }
+  } catch {
+    // not a URL the parser takes: as written
+  }
+  return location
+}
+
+const SOME_ORIGIN = 'https://site.invalid'
 
 /**
  * An authored `redirect:` resolved against the page that carries it, as a browser resolves a
