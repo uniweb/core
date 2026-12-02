@@ -167,6 +167,23 @@ describe('the locale served unprefixed, asked for with its prefix', () => {
     expect(resolveRoute(content(FR), '/fr/a-propos').kind).toBe('page')
     expect(resolveRoute(content(), '/english-guide').kind).toBe('notFound')
   })
+
+  // ⛔ Until 2026-12-01 the rest went as written: `/en//evil.com` answered `301 //evil.com`, which a
+  // browser follows to another host, on every site a server sent this redirect for.
+  it('never leaves the site — the rest keeps one leading slash', () => {
+    const ORIGIN = 'https://example.com'
+    for (const path of ['/en//evil.com', '/en///evil.com', '/en/\\evil.com', '/en//\\evil.com', '/en/\t/evil.com']) {
+      const r = resolveRoute(content(), path)
+      expect(r, path).toEqual({ kind: 'redirect', status: 301, location: '/evil.com', reason: 'locale' })
+      expect(new URL(redirectLocation(r.location, { search: '?q=1' }, ORIGIN), ORIGIN).href).toBe(`${ORIGIN}/evil.com?q=1`)
+    }
+    // An escaped slash is a character of the path to a browser, and stays one.
+    expect(new URL(resolveRoute(content(), '/en/%2F%2Fevil.com').location, ORIGIN).origin).toBe(ORIGIN)
+  })
+
+  it('a doubled slash still reaches the page the rest names', () => {
+    expect(resolveRoute(content(), '/en//about')).toEqual({ kind: 'redirect', status: 301, location: '/about', reason: 'locale' })
+  })
 })
 
 describe('a redirect', () => {

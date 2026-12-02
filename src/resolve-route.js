@@ -400,9 +400,12 @@ export function resolveRoute(site, path, context = {}) {
   // first (ruled 2026-10-01 [Diego]: "fold them into a single 301"). The rest as written when it names
   // no page. Only 301s fold: a container's or an authored 302 is temporary, and stays its own hop.
   // The redirect names no page, as before.
+  // ⛔ The rest keeps ONE leading slash, so the location is a path on this site: `/en//evil.com` goes
+  // to `/evil.com`, never to `//evil.com`, which a browser reads as another host. Until 2026-12-01 it
+  // went as written, and any server that sent this redirect sent a visitor wherever the path named.
   if (defaultLocale) {
     const prefix = `/${defaultLocale}`
-    const rest = raw === prefix || raw === `${prefix}/` ? '/' : raw.startsWith(`${prefix}/`) ? raw.slice(prefix.length) : null
+    const rest = raw === prefix || raw === `${prefix}/` ? '/' : raw.startsWith(`${prefix}/`) ? raw.slice(prefix.length).replace(LEADING_SLASHES, '/') : null
     if (rest !== null) {
       const ctx = { activeLocale, defaultLocale }
       const own = findPage(index, rest, ctx) ? localeOwnUrl(index, rest, ctx) : null
@@ -512,6 +515,10 @@ export function carryQuery(location, { search = '', hash = '' } = {}, origin = n
 }
 
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i
+
+/** The slashes a path's rest starts with, with a backslash, a tab or a newline among them, which a
+ * browser's URL parser reads as a slash or drops. */
+const LEADING_SLASHES = /^[/\\\t\n\r]+/
 
 /**
  * ⭐ **THE `Location` A SERVER SENDS FOR A REDIRECT** — `carryQuery`'s result, written as a URL, as
