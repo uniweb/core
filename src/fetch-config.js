@@ -649,12 +649,25 @@ function soleMember(where) {
   return Array.isArray(members) && members.length === 1 ? members[0] : where
 }
 
-/** Walk a where-object: bind `:var` VALUES, drop clauses whose variable is unbound. */
+/**
+ * Walk a where-object: bind `:var` VALUES, drop clauses whose variable is unbound.
+ *
+ * ⭐ A list's member is a value too: `{ f: { in: [':slug', 'news'] } }` asks for the page's value
+ * or `news`, and with no value asks for `news` — as an `or` of the two would. A list that empties
+ * drops its clause. ⛔ Until 2026-12-08 a member was never bound, so `:slug` was asked for as
+ * written on every page, though the docs say a variable is a value anywhere inside `where`.
+ */
 function bindWhere(where, variables) {
   if (Array.isArray(where)) {
     let changed = false
     const next = []
     for (const item of where) {
+      if (typeof item === 'string' && ROUTE_VARIABLE.test(item)) {
+        changed = true
+        const bound = variables?.[item.slice(1)]
+        if (!unset(bound)) next.push(String(bound))
+        continue
+      }
       const b = item && typeof item === 'object' ? bindWhere(item, variables) : item
       if (b !== item) changed = true
       if (b !== null) next.push(b)

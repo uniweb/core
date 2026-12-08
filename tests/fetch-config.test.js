@@ -358,6 +358,19 @@ describe('route variables reach a query as placeholders — and an unbound one d
     expect(unbound.narrow).toEqual({ limit: 3 })
   })
 
+  it('binds a list\'s member as a value — dropping it unbound, and the clause when the list empties', () => {
+    const where = { section: { in: [':slug', 'news'] }, $tags: { nin: [':dir'] } }
+    const bound = resolveFetchConfigs(decl({ where }), { variables: vars }).get('posts')
+    expect(bound.narrow.where).toEqual({ section: { in: ['my-post', 'news'] }, $tags: { nin: ['rust/2025'] } })
+    // the list page: `:slug` leaves the list, and `:dir`'s list, now empty, takes its clause with it
+    const list = resolveFetchConfigs(decl({ where }), {}).get('posts')
+    expect(list.narrow.where).toEqual({ section: { in: ['news'] } })
+    // a list member is a value of the query's own where too
+    const queries = { posts: { schema: '@/post', where: { section: { in: [':slug'] } } } }
+    expect(resolveFetchConfigs(decl(), { queries, variables: vars }).get('posts').where).toEqual({ section: { in: ['my-post'] } })
+    expect('where' in resolveFetchConfigs(decl(), { queries }).get('posts')).toBe(false)
+  })
+
   it('only the three standard names are variables — anything else is a literal value', () => {
     const cfg = resolveFetchConfigs(decl({ where: { tag: ':category', code: 'a:b' } }), { variables: vars }).get('posts')
     expect(cfg.narrow.where).toEqual({ tag: ':category', code: 'a:b' })
