@@ -421,6 +421,13 @@ describe('the placement handle — `$name`, and nothing else', () => {
     expect(recordTitle({ slug: 'y', title: 2024 })).toBe('2024')
   })
 
+  it("recordTitle — its folder entry's label (`$label`) before the handle: a link's only name", () => {
+    expect(recordTitle({ $name: 'launch-video', $label: 'Launch video', url: 'https://example.com/v' })).toBe('Launch video')
+    expect(recordTitle({ $name: 'ada', name: 'Ada Lovelace', $label: 'Ada' })).toBe('Ada Lovelace')
+    expect(recordTitle({ $name: 'ada', title: 'On Engines', $label: 'Ada' })).toBe('On Engines')
+    expect(recordTitle({ $name: 'launch-video', $label: '  ' })).toBe('launch-video')
+  })
+
   it('recordDescription — `description`, then `excerpt`, text only (2026-11-06)', () => {
     expect(recordDescription({ description: 'Short.', excerpt: 'Not this' })).toBe('Short.')
     expect(recordDescription({ excerpt: 'From the excerpt' })).toBe('From the excerpt')

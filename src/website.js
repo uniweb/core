@@ -696,8 +696,8 @@ export default class Website {
 
       if (currentItem) {
         // ⭐ The record names the page by the one rule its search result is named by
-        // too (`recordTitle`: `title`, `name`, then its handle). ⛔ Until 2026-09-14 this
-        // read `title` alone, so a person record kept the template's title — `:slug`.
+        // too (`recordTitle`). ⛔ Until 2026-09-14 this read `title` alone, so a person
+        // record kept the template's title — `:slug`.
         const title = recordTitle(currentItem)
         if (title) pageData.title = title
         // ⭐ And described by its text: `description`, else `excerpt` (`recordDescription`).

@@ -290,12 +290,17 @@ export function recordHandle(record) {
  * parametric page (`Website._createDynamicPage`, so the SPA and a host's render), the
  * static build's page expansion, and the record search index (`@uniweb/projections`).
  *
- *     title  →  name  →  the record's handle (`recordHandle`: `$name`)
+ *     title  →  name  →  its folder entry's label (`$label`)  →  the record's handle (`recordHandle`: `$name`)
  *
  * ⛔ Until then a page read `title` alone while the search index read `title || name`,
  * so a record with a `name` and no `title` — a person — titled its search result and
  * left its page carrying the template's own title, which on the site where this was
  * measured was the route token itself: `:slug` (2026-09-14).
+ *
+ * The label is a link's or a file's display text, and its only name: an `@uniweb/link` record
+ * holds its `url` alone, and what it is called is its folder entry's `label`, answered beside it
+ * as `$label` (since 2026-09-27). ⛔ Until 2026-12-12 the rule went from `name` to the handle, so
+ * the page about a link was titled by its file's name.
  *
  * Only a non-empty string (or a finite number — `title: 2024` in YAML) names a record.
  * A localized map or a rich document is structure this rule cannot render, and
@@ -306,7 +311,7 @@ export function recordHandle(record) {
  */
 export function recordTitle(record) {
   if (!record || typeof record !== 'object') return undefined
-  for (const value of [record.title, record.name, recordHandle(record)]) {
+  for (const value of [record.title, record.name, record.$label, recordHandle(record)]) {
     if (typeof value === 'string' && value.trim() !== '') return value
     if (typeof value === 'number' && Number.isFinite(value)) return String(value)
   }
