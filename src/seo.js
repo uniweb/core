@@ -10,8 +10,9 @@
  * meaningful per-page, but carried uniformly so the shape never drifts.
  * `twitterHandle` names the site's account (`twitter:site`, e.g. `@acme`).
  * `publisher` says who the site is for, for its structured data (`@uniweb/runtime`'s
- * `structured-data.js`): a schema.org `type` (`Organization` when left out), a `name`, a `logo` and
- * the `profiles` its `sameAs` lists — a site's own, read at the site level (2026-11-28).
+ * `structured-data.js`): a schema.org `type` (`Organization` when left out), a `name`, a `logo`,
+ * the `profiles` its `sameAs` lists, and the organizations it belongs to (`memberOf`), by which a
+ * network finds its members — a site's own, read at the site level (2026-11-28).
  *
  * @param {Object} [raw] - raw `seo:` block from site.yml / page.yml
  * @returns {{ noindex: boolean, image: string|null, ogTitle: string|null,
@@ -38,22 +39,27 @@ const SCHEMA_TYPE = /^[A-Z][A-Za-z]{1,63}$/
 
 /**
  * Who the site is for, as `seo.publisher` states it, or null when it states nothing usable: its
- * type, name and logo as strings, its profiles as web addresses. What is not one is left out.
+ * type, name and logo as strings, its profiles as web addresses, and the organizations it belongs
+ * to (`memberOf`: a network, an association), each its web address, a name, or both. What is not
+ * one is left out.
  *
  * @param {unknown} raw
- * @returns {{ type: string|null, name: string|null, logo: string|null, profiles: string[] }|null}
+ * @returns {{ type: string|null, name: string|null, logo: string|null, profiles: string[],
+ *   memberOf: Array<{ name: string|null, url: string|null }> }|null}
  */
 function normalizePublisher(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null)
+  const address = (value) => (/^https?:\/\//.test(text(value) || '') ? text(value) : null)
   const type = text(raw.type)
-  const profiles = (Array.isArray(raw.profiles) ? raw.profiles : [])
-    .filter((value) => typeof value === 'string' && /^https?:\/\//.test(value.trim()))
-    .map((value) => value.trim())
+  const memberOf = (Array.isArray(raw.memberOf) ? raw.memberOf : [raw.memberOf])
+    .map((one) => (one && typeof one === 'object' ? { name: text(one.name), url: address(one.url) } : { name: address(one) ? null : text(one), url: address(one) }))
+    .filter((one) => one.name || one.url)
   return {
     type: type && SCHEMA_TYPE.test(type) ? type : null,
     name: text(raw.name),
     logo: text(raw.logo),
-    profiles,
+    profiles: (Array.isArray(raw.profiles) ? raw.profiles : []).map(address).filter(Boolean),
+    memberOf,
   }
 }

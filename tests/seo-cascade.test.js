@@ -36,9 +36,22 @@ describe('normalizeSeo', () => {
 
   it('keeps who the site is for, for its structured data, and leaves out what is not usable', () => {
     expect(normalizeSeo({ publisher: { type: 'Dentist', name: ' Calder Bay ', logo: '/logo.png', profiles: ['https://x.com/calder', 'calder'] } }).publisher)
-      .toEqual({ type: 'Dentist', name: 'Calder Bay', logo: '/logo.png', profiles: ['https://x.com/calder'] })
-    expect(normalizeSeo({ publisher: { type: 'not a type' } }).publisher).toEqual({ type: null, name: null, logo: null, profiles: [] })
+      .toEqual({ type: 'Dentist', name: 'Calder Bay', logo: '/logo.png', profiles: ['https://x.com/calder'], memberOf: [] })
+    expect(normalizeSeo({ publisher: { type: 'not a type' } }).publisher).toEqual({ type: null, name: null, logo: null, profiles: [], memberOf: [] })
     expect(normalizeSeo({ publisher: 'Acme' }).publisher).toBeNull()
+  })
+
+  it('keeps the organizations the publisher belongs to: an address, a name, or both', () => {
+    const memberOf = (value) => normalizeSeo({ publisher: { memberOf: value } }).publisher.memberOf
+    expect(memberOf([' https://hub.example/ ', 'Calder Bay Chamber', { name: 'Dental Network', url: 'https://dental.example' }, { name: 'No address', url: 'not one' }]))
+      .toEqual([
+        { name: null, url: 'https://hub.example/' },
+        { name: 'Calder Bay Chamber', url: null },
+        { name: 'Dental Network', url: 'https://dental.example' },
+        { name: 'No address', url: null },
+      ])
+    expect(memberOf('https://hub.example/')).toEqual([{ name: null, url: 'https://hub.example/' }])
+    expect(memberOf([null, '', {}, 42])).toEqual([])
   })
 
   it('passes authored fields through, defaulting the rest', () => {
