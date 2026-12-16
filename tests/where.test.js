@@ -77,6 +77,59 @@ describe('evaluate — set membership', () => {
   })
 })
 
+describe('evaluate — text operators set accents aside, as they set case aside', () => {
+  const places = [
+    { slug: 'dali', name: 'Teatre-Museu Dalí', tags: ['Dalí', 'museu'] },
+    { slug: 'giessen', name: 'Gießen' },
+    { slug: 'oeuilly', name: 'Œuilly' },
+    { slug: 'lodz', name: 'Łódź' },
+    { slug: 'alesund', name: 'Ålesund' },
+    { slug: 'kyoto', name: 'Kyoto' },
+    { slug: 'athens', name: 'Αθήνα' },
+    { slug: 'hanguk', name: '각' },
+    { slug: 'hindi', name: 'कुल' },
+  ]
+  const slugs = (where) => match(where, places).map((r) => r.slug)
+
+  it('an accent on the record or in the argument is set aside, in every text operator', () => {
+    expect(slugs({ name: { contains: 'dali' } })).toEqual(['dali'])
+    expect(slugs({ name: { contains: 'DALÍ' } })).toEqual(['dali'])
+    expect(slugs({ name: { contains: 'kyōto' } })).toEqual(['kyoto'])
+    expect(slugs({ name: { starts_with: 'ALES' } })).toEqual(['alesund'])
+    expect(slugs({ name: { ends_with: 'MUSEU DALI' } })).toEqual(['dali'])
+  })
+
+  it('a letter that stands for plain letters reads as them, and so does a ligature', () => {
+    expect(slugs({ name: { contains: 'giessen' } })).toEqual(['giessen'])
+    expect(slugs({ name: { starts_with: 'OE' } })).toEqual(['oeuilly'])
+    expect(slugs({ name: { contains: 'lodz' } })).toEqual(['lodz'])
+    expect(match({ name: { contains: 'office' } }, [{ name: 'Tourist O\ufb03ce' }])).toHaveLength(1)
+  })
+
+  it('accents in other alphabets, and marks that are letters of their script', () => {
+    expect(slugs({ name: { contains: 'αθηνα' } })).toEqual(['athens'])
+    // A Korean syllable is never matched inside another, nor a Devanagari vowel sign dropped.
+    expect(slugs({ name: { contains: '가' } })).toEqual([])
+    expect(slugs({ name: { starts_with: 'कल' } })).toEqual([])
+    expect(slugs({ name: { starts_with: 'कु' } })).toEqual(['hindi'])
+  })
+
+  it('an item of a list still matches whole and exactly, and eq compares exactly', () => {
+    expect(slugs({ tags: { contains: 'dali' } })).toEqual([])
+    expect(slugs({ tags: { contains: 'Dalí' } })).toEqual(['dali'])
+    expect(slugs({ name: 'Giessen' })).toEqual([])
+    expect(slugs({ name: { eq: 'Giessen' } })).toEqual([])
+    expect(slugs({ name: { in: ['Kyōto', 'Gießen'] } })).toEqual(['giessen'])
+  })
+
+  it('an argument that is nothing but accents is outside the language', () => {
+    expect(slugs({ name: { contains: '\u0301' } })).toEqual([])
+    expect(slugs({ name: { starts_with: '\u0300\u0301' } })).toEqual([])
+    expect(whereOutsideLanguage({ name: { contains: '\u0301' } })).toMatch(/nor only accents/)
+    expect(whereOutsideLanguage({ name: { ends_with: '\u0308' } })).toMatch(/neither empty nor only accents/)
+  })
+})
+
 describe('evaluate — text operators (plain text, case-insensitive)', () => {
   it('starts_with and ends_with', () => {
     expect(match({ name: { starts_with: 'charles' } }, records).map((r) => r.slug)).toEqual(['darwin', 'lyell'])

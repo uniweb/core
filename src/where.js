@@ -45,9 +45,16 @@
  *   exists        `true`: the field has a value — not missing, null, "" or [].
  *                 `false`: it has none.
  *   contains      On a list, holds an item equal to the value; on a text, holds
- *                 the value as a piece of it (plain text, case-insensitive).
- *   starts_with   A text that starts with the value (plain text, case-insensitive).
- *   ends_with     A text that ends with the value (plain text, case-insensitive).
+ *                 the value as a piece of it (plain text, case and accents aside).
+ *   starts_with   A text that starts with the value (plain text, case and accents aside).
+ *   ends_with     A text that ends with the value (plain text, case and accents aside).
+ *
+ * ⭐ CASE AND ACCENTS ASIDE: the three text operators compare `folded` texts, so
+ * `contains: dali` finds "Teatre-Museu Dalí", `DALÍ` finds "Dali" and `giessen`
+ * finds "Gießen". An item of a list still matches whole and exactly, and `eq`
+ * compares exactly. (Accents since 2026-12-15, when a host that answers queries set
+ * them aside too; a server that runs no JS reproduces this evaluator from test
+ * vectors generated from it, so a query answers the same wherever it is asked.)
  *
  * Composition keys:
  *
@@ -63,8 +70,9 @@
  *
  * ⛔ A WHERE OUTSIDE THE LANGUAGE SELECTS NO RECORDS — an unknown or retired
  * operator (`like`, `nin`, `under`), an empty `and` / `or`, a text operator with an
- * empty argument. It never falls back to a wider answer. `whereOutsideLanguage`
- * says why, so a producer can refuse the declaration where the author wrote it.
+ * argument that is empty or nothing but accents. It never falls back to a wider
+ * answer. `whereOutsideLanguage` says why, so a producer can refuse the declaration
+ * where the author wrote it.
  *
  * Dotted paths descend into nested objects: `tenure.start: { gte: 2015 }` — never one with
  * an empty step, nor one starting at a `$` field (`field-path.js`). ⭐ A
@@ -161,10 +169,12 @@ function clauseProblem(key, value) {
     const arg = value[op]
     if ((op === 'in' || op === 'not_in') && !Array.isArray(arg)) return `\`${op}\` takes a list of values`
     if (op === 'exists' && typeof arg !== 'boolean') return '`exists` takes true or false'
-    if ((op === 'starts_with' || op === 'ends_with') && (typeof arg !== 'string' || arg === '')) {
-      return `\`${op}\` takes non-empty text`
+    if ((op === 'starts_with' || op === 'ends_with') && (typeof arg !== 'string' || folded(arg) === '')) {
+      return `\`${op}\` takes text that is neither empty nor only accents`
     }
-    if (op === 'contains' && arg === '') return '`contains` takes a value that is not empty text'
+    if (op === 'contains' && typeof arg === 'string' && folded(arg) === '') {
+      return '`contains` takes a value that is not empty text, nor only accents'
+    }
   }
   return null
 }
@@ -217,17 +227,46 @@ function testOperator(op, arg, fieldValue) {
     case 'contains':
       if (Array.isArray(fieldValue)) return fieldValue.some((v) => v === arg)
       if (typeof fieldValue === 'string' && typeof arg === 'string') {
-        return fieldValue.toLowerCase().includes(arg.toLowerCase())
+        return folded(fieldValue).includes(folded(arg))
       }
       return false
-    case 'starts_with':
-      return someMember(fieldValue, (v) => typeof v === 'string' && v.toLowerCase().startsWith(arg.toLowerCase()))
-    case 'ends_with':
-      return someMember(fieldValue, (v) => typeof v === 'string' && v.toLowerCase().endsWith(arg.toLowerCase()))
+    case 'starts_with': {
+      const start = folded(arg)
+      return someMember(fieldValue, (v) => typeof v === 'string' && folded(v).startsWith(start))
+    }
+    case 'ends_with': {
+      const end = folded(arg)
+      return someMember(fieldValue, (v) => typeof v === 'string' && folded(v).endsWith(end))
+    }
     default:
       return false
   }
 }
+
+/**
+ * A text with case and accents set aside: what the text operators compare. Lowercased,
+ * then decomposed by compatibility, so an accent is a combining mark of its own (`é` is
+ * `e` and an acute) and a ligature the letters it joins (`\ufb01` is `fi`), and the combining
+ * diacritical marks dropped; a letter with no decomposition that stands for plain letters
+ * reads as them (`ß` ss, `æ` ae, `œ` oe, `ø` o, `ł` l). The marks of other scripts, such as
+ * a Devanagari vowel sign, are letters of their text and stay, and what is left is composed
+ * again, so a Korean syllable never matches part of another.
+ */
+function folded(text) {
+  return text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(ACCENTS, '')
+    .replace(PLAIN_LETTER, (c) => PLAIN_LETTERS[c])
+    .normalize('NFC')
+}
+
+/** The combining diacritical marks: the block, its extended and supplement blocks, and the half marks. */
+const ACCENTS = /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\ufe20-\ufe2f]/g
+
+/** Lowercase letters with no decomposition that stand for plain letters. */
+const PLAIN_LETTERS = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', đ: 'd', ð: 'd', ł: 'l', þ: 'th', ı: 'i', ħ: 'h', ŧ: 't' }
+const PLAIN_LETTER = /[ßæœøđðłþıħŧ]/g
 
 /** Equality, typed; a list field equals a value when any member does. */
 function equals(fieldValue, arg) {
