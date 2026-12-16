@@ -114,6 +114,28 @@ describe('evaluate — text operators set accents aside, as they set case aside'
     expect(slugs({ name: { starts_with: 'कु' } })).toEqual(['hindi'])
   })
 
+  it('a sigma reads as one, wherever it falls, and so do the capitals a symbol decomposes to', () => {
+    const one = (text, where) => match(where, [{ name: text }]).length === 1
+    expect(one('ΟΔΟΣΗΜΑ', { name: { contains: 'ΟΔΟΣ' } })).toBe(true)
+    expect(one('ΟΔΟΣ', { name: { contains: 'οδος' } })).toBe(true)
+    expect(one('Οδός', { name: { ends_with: 'ΟΔΟΣ' } })).toBe(true)
+    expect(one('5 \u3392', { name: { contains: '5 mhz' } })).toBe(true)
+    expect(one('Acme\u2122', { name: { ends_with: 'acmetm' } })).toBe(true)
+  })
+
+  it('typographic apostrophes, quotes and dashes read as the ones typed, and a no-break space as a space', () => {
+    const one = (text, where) => match(where, [{ name: text }]).length === 1
+    expect(one('Musée d\u2019Orsay', { name: { contains: "d'orsay" } })).toBe(true)
+    expect(one('\u201cHola\u201d', { name: { contains: '"hola"' } })).toBe(true)
+    expect(one('Paris\u2013Roubaix', { name: { contains: 'paris-roubaix' } })).toBe(true)
+    expect(one('\u22125 °C', { name: { starts_with: '-5' } })).toBe(true)
+    expect(one('10\u00a0km', { name: { contains: '10 km' } })).toBe(true)
+  })
+
+  it('a hooked letter reads as its plain letter', () => {
+    expect(match({ name: { starts_with: 'dan' } }, [{ name: '\u018aan Kano' }])).toHaveLength(1)
+  })
+
   it('an item of a list still matches whole and exactly, and eq compares exactly', () => {
     expect(slugs({ tags: { contains: 'dali' } })).toEqual([])
     expect(slugs({ tags: { contains: 'Dalí' } })).toEqual(['dali'])

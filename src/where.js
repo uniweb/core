@@ -244,29 +244,38 @@ function testOperator(op, arg, fieldValue) {
 }
 
 /**
- * A text with case and accents set aside: what the text operators compare. Lowercased,
- * then decomposed by compatibility, so an accent is a combining mark of its own (`é` is
- * `e` and an acute) and a ligature the letters it joins (`\ufb01` is `fi`), and the combining
- * diacritical marks dropped; a letter with no decomposition that stands for plain letters
- * reads as them (`ß` ss, `æ` ae, `œ` oe, `ø` o, `ł` l). The marks of other scripts, such as
+ * A text with case and accents set aside: what the text operators compare. Decomposed by
+ * compatibility, so an accent is a combining mark of its own (`é` is `e` and an acute) and a
+ * ligature or a symbol the letters it stands for (`ﬁ` is `fi`, `㎒` is `MHz`); lowercased,
+ * each letter alone, so a sigma reads as `σ` wherever it falls in a word; the combining
+ * diacritical marks dropped; and the letters with no decomposition that stand for plain
+ * letters read as them (`ß` ss, `æ` ae, `ł` l, `ɗ` d), as typographic apostrophes, quotes and
+ * dashes read as the ones typed (`d’Orsay` is `d'orsay`). The marks of other scripts, such as
  * a Devanagari vowel sign, are letters of their text and stay, and what is left is composed
- * again, so a Korean syllable never matches part of another.
+ * again, so a Korean syllable never matches part of another. The order is the language's:
+ * a server reproduces it.
  */
 function folded(text) {
   return text
-    .toLowerCase()
     .normalize('NFKD')
+    .toLowerCase() // the one mapping that reads a neighbour, a final sigma, is undone below
     .replace(ACCENTS, '')
-    .replace(PLAIN_LETTER, (c) => PLAIN_LETTERS[c])
+    .replace(PLAIN, (c) => PLAIN_FORMS[c])
     .normalize('NFC')
 }
 
 /** The combining diacritical marks: the block, its extended and supplement blocks, and the half marks. */
 const ACCENTS = /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\ufe20-\ufe2f]/g
 
-/** Lowercase letters with no decomposition that stand for plain letters. */
-const PLAIN_LETTERS = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', đ: 'd', ð: 'd', ł: 'l', þ: 'th', ı: 'i', ħ: 'h', ŧ: 't' }
-const PLAIN_LETTER = /[ßæœøđðłþıħŧ]/g
+/** What reads as plain letters or typed punctuation, once decomposed and lowercased. */
+const PLAIN_FORMS = {
+  ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', đ: 'd', ð: 'd', ł: 'l', þ: 'th', ı: 'i', ħ: 'h', ŧ: 't',
+  ɓ: 'b', ɗ: 'd', ƙ: 'k', ƴ: 'y', ς: 'σ',
+}
+for (const c of '\u2018\u2019\u201b\u201a\u02bc\u02bb') PLAIN_FORMS[c] = "'"
+for (const c of '\u201c\u201d\u201e\u201f') PLAIN_FORMS[c] = '"'
+for (const c of '\u2010\u2011\u2012\u2013\u2014\u2015\u2212') PLAIN_FORMS[c] = '-'
+const PLAIN = new RegExp(`[${Object.keys(PLAIN_FORMS).join('')}]`, 'g')
 
 /** Equality, typed; a list field equals a value when any member does. */
 function equals(fieldValue, arg) {
