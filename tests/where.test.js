@@ -136,6 +136,21 @@ describe('evaluate — text operators set accents aside, as they set case aside'
     expect(match({ name: { starts_with: 'dan' } }, [{ name: '\u018aan Kano' }])).toHaveLength(1)
   })
 
+  it('a letter with a hook, a tail or a stroke reads as its plain letter, in either case', () => {
+    const letters = [{ name: '\u014b\u0256\u0192\u0268\u0180\u023c\u01b6' }, { name: '\u014a\u0189\u0191\u0197\u0243\u023b\u01b5' }]
+    expect(match({ name: { contains: 'NDFIBCZ' } }, letters)).toHaveLength(2)
+  })
+
+  it('an accent with no letter under it is set aside, and an acute typed for an apostrophe reads as one', () => {
+    expect(match({ name: { contains: "d'aro" } }, [{ name: 'Platja d\u00b4Aro' }])).toHaveLength(1)
+    expect(match({ name: { contains: 'd\u2019aro' } }, [{ name: 'Platja d\u00b4Aro' }])).toHaveLength(1)
+    expect(match({ name: { starts_with: 'αρτα' } }, [{ name: '\u0384Αρτα' }])).toHaveLength(1)
+    expect(match({ name: { contains: ', αρτα' } }, [{ name: 'Οδός, \u0384Αρτα' }])).toHaveLength(1)
+    expect(match({ name: { contains: '\u00b4' } }, [{ name: "l'Estany" }, { name: 'Estany' }])).toHaveLength(1)
+    expect(whereOutsideLanguage({ name: { contains: '\u00a8' } })).toMatch(/only accents/)
+    expect(match({ name: { contains: '\u00a8' } }, [{ name: 'a b' }])).toHaveLength(0)
+  })
+
   it('an item of a list still matches whole and exactly, and eq compares exactly', () => {
     expect(slugs({ tags: { contains: 'dali' } })).toEqual([])
     expect(slugs({ tags: { contains: 'Dalí' } })).toEqual(['dali'])

@@ -244,9 +244,11 @@ function testOperator(op, arg, fieldValue) {
 }
 
 /**
- * A text with case and accents set aside: what the text operators compare. Decomposed by
- * compatibility, so an accent is a combining mark of its own (`é` is `e` and an acute) and a
- * ligature or a symbol the letters it stands for (`ﬁ` is `fi`, `㎒` is `MHz`); lowercased,
+ * A text with case and accents set aside: what the text operators compare. An accent with no
+ * letter under it, such as `¨` or `΄`, is set aside whole, and `´`, typed for an apostrophe in
+ * `d´Aro`, reads as one. Then decomposed by compatibility, so an accent is a combining mark of
+ * its own (`é` is `e` and an acute) and a ligature or a symbol the letters it stands for (`ﬁ`
+ * is `fi`, `㎒` is `MHz`); lowercased,
  * each letter alone, so a sigma reads as `σ` wherever it falls in a word; the combining
  * diacritical marks dropped; and the letters with no decomposition that stand for plain
  * letters read as them (`ß` ss, `æ` ae, `ł` l, `ɗ` d), as typographic apostrophes, quotes and
@@ -257,6 +259,7 @@ function testOperator(op, arg, fieldValue) {
  */
 function folded(text) {
   return text
+    .replace(SPACING_ACCENTS, (c) => (c === '\u00b4' ? "'" : ''))
     .normalize('NFKD')
     .toLowerCase() // the one mapping that reads a neighbour, a final sigma, is undone below
     .replace(ACCENTS, '')
@@ -264,13 +267,19 @@ function folded(text) {
     .normalize('NFC')
 }
 
+/**
+ * The spacing accents: what decomposes by compatibility to a space and the marks below, an accent
+ * or a line drawn with no letter under it.
+ */
+const SPACING_ACCENTS = /[\u00a8\u00af\u00b4\u00b8\u02d8-\u02dd\u037a\u0384\u0385\u1fbd\u1fbf-\u1fc1\u1fcd-\u1fcf\u1fdd-\u1fdf\u1fed\u1fee\u1ffd\u1ffe\u2017\u203e\ufe49-\ufe4c\uffe3]/g
+
 /** The combining diacritical marks: the block, its extended and supplement blocks, and the half marks. */
 const ACCENTS = /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\ufe20-\ufe2f]/g
 
 /** What reads as plain letters or typed punctuation, once decomposed and lowercased. */
 const PLAIN_FORMS = {
   ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', đ: 'd', ð: 'd', ł: 'l', þ: 'th', ı: 'i', ħ: 'h', ŧ: 't',
-  ɓ: 'b', ɗ: 'd', ƙ: 'k', ƴ: 'y', ς: 'σ',
+  ɓ: 'b', ɗ: 'd', ƙ: 'k', ƴ: 'y', ŋ: 'n', ɖ: 'd', ƒ: 'f', ɨ: 'i', ƀ: 'b', ȼ: 'c', ƶ: 'z', ς: 'σ',
 }
 for (const c of '\u2018\u2019\u201b\u201a\u02bc\u02bb') PLAIN_FORMS[c] = "'"
 for (const c of '\u201c\u201d\u201e\u201f') PLAIN_FORMS[c] = '"'
