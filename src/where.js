@@ -53,8 +53,8 @@
  * `contains: dali` finds "Teatre-Museu Dalí", `DALÍ` finds "Dali" and `giessen`
  * finds "Gießen". An item of a list still matches whole and exactly, and `eq`
  * compares exactly. (Accents since 2026-12-15, when a host that answers queries set
- * them aside too; a server that runs no JS reproduces this evaluator from test
- * vectors generated from it, so a query answers the same wherever it is asked.)
+ * them aside too. A server that runs no JS reproduces what the test vectors generated
+ * from this evaluator ask; past them, a host may answer more than a static site.)
  *
  * Composition keys:
  *
