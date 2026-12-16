@@ -246,7 +246,7 @@ function testOperator(op, arg, fieldValue) {
 /**
  * A text with case and accents set aside: what the text operators compare. An accent with no
  * letter under it, such as `¨` or `΄`, is set aside whole, and `´`, typed for an apostrophe in
- * `d´Aro`, reads as one. Then decomposed by compatibility, so an accent is a combining mark of
+ * `d´Aro`, reads as one, as does the Greek oxia, which is `´` to Unicode. Then decomposed by compatibility, so an accent is a combining mark of
  * its own (`é` is `e` and an acute) and a ligature or a symbol the letters it stands for (`ﬁ`
  * is `fi`, `㎒` is `MHz`); lowercased,
  * each letter alone, so a sigma reads as `σ` wherever it falls in a word; the combining
@@ -259,7 +259,7 @@ function testOperator(op, arg, fieldValue) {
  */
 function folded(text) {
   return text
-    .replace(SPACING_ACCENTS, (c) => (c === '\u00b4' ? "'" : ''))
+    .replace(SPACING_ACCENTS, (c) => ('\u00b4\u1ffd'.includes(c) ? "'" : ''))
     .normalize('NFKD')
     .toLowerCase() // the one mapping that reads a neighbour, a final sigma, is undone below
     .replace(ACCENTS, '')

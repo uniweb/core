@@ -151,6 +151,10 @@ describe('evaluate — text operators set accents aside, as they set case aside'
     expect(match({ name: { contains: '\u00a8' } }, [{ name: 'a b' }])).toHaveLength(0)
   })
 
+  it('a character folds as the one Unicode says it is: the Greek oxia is an acute', () => {
+    expect(match({ name: { contains: "l'estany" } }, [{ name: 'l\u1ffdEstany' }])).toHaveLength(1)
+  })
+
   it('an item of a list still matches whole and exactly, and eq compares exactly', () => {
     expect(slugs({ tags: { contains: 'dali' } })).toEqual([])
     expect(slugs({ tags: { contains: 'Dalí' } })).toEqual(['dali'])
