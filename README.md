@@ -236,18 +236,8 @@ import { getUniweb } from '@uniweb/core'
 const website = getUniweb().activeWebsite
 ```
 
-Mark `@uniweb/core` as external in your foundation's Vite config:
-
-```js
-// vite.config.js
-export default {
-  build: {
-    rollupOptions: {
-      external: ['react', 'react-dom', 'react-router-dom', '@uniweb/core']
-    }
-  }
-}
-```
+A foundation never bundles `@uniweb/core`: the site provides it, with React, so every foundation on a
+page shares one instance. `defineFoundationConfig()`, from `@uniweb/build`, builds a foundation that way.
 
 ## Related Packages
 
