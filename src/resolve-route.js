@@ -16,9 +16,9 @@
  *
  * What it does NOT decide: whether the record behind a parametric page exists. That is a data
  * question, answered by the render's data step (`Website#_createDynamicPage`); the question a
- * records service is asked for it is the other vector file (`record-miss`). Nor which of an app's
- * screens an address shows: a page that says `app: true` answers the addresses below it, and the
- * app on it reads its own address from the answer (`appPath`).
+ * records service is asked for it is the other vector file (`record-miss`). Nor what a page shows
+ * at an address below it: a page that says `subroutes: true` owns the path below its address, and
+ * the code on it reads its part of the address from the answer (`subroute`) and draws that state.
  *
  * @module @uniweb/core/resolve-route
  */
@@ -44,8 +44,9 @@ export const RESOLUTION_STATUS = Object.freeze({
 
 const hasContent = (page) => (page.hasContent ?? (Array.isArray(page.sections) && page.sections.length > 0)) === true
 const isIndex = (page) => page.isIndex === true
-// A page that is an app: it says `app: true`, and its route holds no parameter.
-const isApp = (page) => page.app === true && !isDynamicRoute(page.route)
+// A page that owns the path below its address: it says `subroutes: true`. A catch-all's route
+// (`/wiki/:path*`) already takes every address below its parent as its parameter, so it owns none.
+const claimsSubroutes = (page) => page.subroutes === true && !page.route.endsWith('*')
 
 /** An index page's own URL: `/articles/index` → `/articles`. */
 function navRoute(page) {
@@ -96,8 +97,8 @@ export function routeIndex(content = {}) {
     pages,
     byRoute,
     childrenOf,
-    // The pages that answer the addresses below them (`appAbove`).
-    apps: pages.filter(isApp),
+    // Whether any page owns the path below it (`claimAbove`): with none, no path asks.
+    hasSubroutes: pages.some(claimsSubroutes),
     notFound: content?.notFound || all.find((p) => p?.route === NOT_FOUND_ROUTE) || null,
     translations,
     siteDefaultLocale,
@@ -282,24 +283,29 @@ function askedRoute(path, activeLocale, defaultLocale) {
  * page of that canonical route (a folder resolving to its `isIndex` child either way); else that
  * canonical route as this locale shows it, on a payload of the locale's own routes; else an index
  * page whose own URL is one of them; else the parametric pages in page order, against the
- * canonical route, the path as given and the locale's route; else the app page above the path
- * (`appAbove`). A static page always wins.
+ * canonical route, the path as given and the locale's route; else the page that owns the path
+ * (`claimAbove`). A static page always wins.
  *
- * ⭐ **An app answers every address below its page that no page below its page answers.** A page
- * that says `app: true` holds a section type that is a web app, whose screens are its own
- * addresses: `/board/members/42` is the board's page, and the app shows `/members/42`. So a page
- * below the app's page, static or parametric, still answers its own address, and a parametric page
- * above it (a root `/:path*`) answers none below it. The answer carries the app's own address as
- * `appPath`, `/` at the page itself.
+ * ⭐ **A page that says `subroutes: true` owns the path below its address.** The site's part of an
+ * address is the deepest page it reaches, and the rest is that page's: its state, its `subroute`,
+ * which the code on it reads and draws, when the page says `subroutes: true`, and nothing when it
+ * doesn't. A members' area at `/board` shows `/board/members/42` as its `/members/42`, a document
+ * viewer its path, a map its position. So a page below it, static or parametric, still answers its
+ * own address, an address below that page is that page's to own or not, and a parametric page above
+ * it (a root `/:path*`) answers none below it. A parametric page may own the path below it too:
+ * `/projects/7/files/a` is project 7's page, showing `/files/a`. The answer's `route` is the path it
+ * answers, as for a parametric page, so a render of it draws that state; the page's own route is
+ * `route` less `subroute`, which is `/` at the page itself.
  *
- * @returns {{ page: Object, route: string, params: Object, template: string|null, appPath?: string } | null}
+ * @returns {{ page: Object, route: string, params: Object, template: string|null, subroute?: string } | null}
  */
 function findPage(index, path, { activeLocale, defaultLocale }) {
   const asGiven = askedRoute(path, activeLocale, defaultLocale)
 
   const promoted = (page) => (index.childrenOf.get(page.route) || []).find(isIndex) || page
   const exactly = (route) => index.byRoute.get(route)
-  const at = (page) => ({ page, route: page.route, params: {}, template: null, ...(isApp(page) ? { appPath: '/' } : {}) })
+  const atItself = (page) => (claimsSubroutes(page) ? { subroute: '/' } : {})
+  const at = (page) => ({ page, route: page.route, params: {}, template: null, ...atItself(page) })
 
   const direct = exactly(asGiven)
   if (direct) return at(promoted(direct))
@@ -318,16 +324,16 @@ function findPage(index, path, { activeLocale, defaultLocale }) {
   if (indexPage) return at(indexPage)
 
   const candidates = [...new Set([canonical, asGiven, shown])]
-  const app = index.apps.length > 0 ? appAbove(index, candidates) : null
+  const claim = index.hasSubroutes ? claimAbove(index, path, { activeLocale, defaultLocale }) : null
   for (const candidate of candidates) {
     for (const page of index.pages) {
       if (!isDynamicRoute(page.route)) continue
-      if (app && !isBelow(page.route, app.route)) continue
+      if (claim && !isBelow(page.route, navRoute(claim.page))) continue
       const hit = matchDynamicRoute(page.route, candidate)
-      if (hit) return { page, route: candidate, params: hit.params, template: page.route }
+      if (hit) return { page, route: candidate, params: hit.params, template: page.route, ...atItself(page) }
     }
   }
-  if (app) return { page: app.page, route: app.page.route, params: {}, template: null, appPath: app.appPath }
+  if (claim) return { page: claim.page, route: claim.path, params: claim.params, template: claim.template, subroute: claim.subroute }
   return null
 }
 
@@ -337,26 +343,35 @@ function isBelow(route, above) {
 }
 
 /**
- * ⭐ THE APP A PATH IS BELOW — of the pages that say `app: true`, the one whose own URL is the
- * longest prefix of a form of the path (canonical, as given, as this locale shows it), and the rest
- * of that form: the app's own address, `/members/42` under `/board`. Its rest is never translated,
- * since the app's addresses are not pages and have no slugs. Null when no app page is above it.
+ * ⭐ THE PAGE THAT OWNS A PATH — the page the path's parent names, when it owns the path below it,
+ * and the rest of the path, its subroute: `/members/42` under `/board`. The site's part of an
+ * address is the deepest page it reaches, so the parent decides alone: a page there that owns the
+ * path below it, at its own address or at one below it, owns this path too, and a page there that
+ * owns none, or no page there, leaves it to no page. So a parametric page that owns the path below
+ * it owns a prefix only where it is the page there: `/board/x` is not `/:section`'s while `/board`
+ * is a page of its own. A subroute is never translated: the addresses below a page are not pages,
+ * and have no slugs. Null when no page owns the path.
  *
  * @param {Object} index - a `routeIndex`
- * @param {string[]} candidates - forms of the path, decoded, without a trailing slash
- * @returns {{ page: Object, route: string, appPath: string } | null}
+ * @param {string} path - the path `findPage` was asked for
+ * @returns {{ page: Object, path: string, subroute: string, params: Object, template: string|null } | null}
  */
-function appAbove(index, candidates) {
-  let best = null
-  for (const candidate of candidates) {
-    for (const page of index.apps) {
-      const route = navRoute(page)
-      if (candidate === route || !isBelow(candidate, route)) continue
-      if (best && route.length <= best.route.length) continue
-      best = { page, route, appPath: route === '/' ? candidate : candidate.slice(route.length) }
-    }
-  }
-  return best
+function claimAbove(index, path, context) {
+  const asked = path.replace(/\/+$/, '')
+  const cut = asked.lastIndexOf('/')
+  if (cut < 0 || asked === '') return null
+  const parent = findPage(index, asked.slice(0, cut) || '/', context)
+  if (typeof parent?.subroute !== 'string') return null
+  const last = decodeRouteValue(asked.slice(cut))
+  const subroute = parent.subroute === '/' ? last : parent.subroute + last
+  const own = ownRoute(parent)
+  return { page: parent.page, path: own === '/' ? subroute : own + subroute, subroute, params: parent.params, template: parent.template }
+}
+
+/** The route of the page an answer names, at its own address: the path it answers less its subroute. */
+function ownRoute({ page, route, template, subroute }) {
+  if (subroute && subroute !== '/') return route.slice(0, -subroute.length) || '/'
+  return template ? route : navRoute(page)
 }
 
 /**
@@ -386,7 +401,7 @@ export function landingRoute(site, page, seen = new Set()) {
  * ⭐ **RESOLVE A PATH** against one locale's site content.
  *
  * ```
- * { kind: 'page',     status: 200, page, route, params, template, appPath? }   — `appPath`: an app page's own address
+ * { kind: 'page',     status: 200, page, route, params, template, subroute? }  — `route`: the path it answers; `subroute`: its part below a page that owns it
  * { kind: 'redirect', status: 302 | 301, location, reason: 'authored' | 'container' | 'locale', page?, … }
  * { kind: 'rewrite',  target, page, … }          — the page is served from `target`, by a host that proxies
  * { kind: 'notFound', status: 404, page }        — `page`: the site's not-found page, or null
@@ -398,7 +413,7 @@ export function landingRoute(site, page, seen = new Set()) {
  *    a page, to this locale's own URL for it: `/fr/about` on a French host is `/a-propos`, in one
  *    hop. Ruled 2026-09-30 [Diego]; until then no page matched it. ⛔ Until 2026-10-01 it went to the
  *    rest as written, and `/about` was a second `301`.
- * 2. **The page** (`findPage`), an app's page for an address below it included. None ⇒
+ * 2. **The page** (`findPage`), a page that owns the path below it for an address there included. None ⇒
  *    `notFound`, with the site's not-found page: its `notFound` content, else the page at `/404`.
  * 3. **An authored `redirect:`** ⇒ a `302` to it: a page of the site in this locale, anything
  *    else as written (`authoredRedirectLocation`).
@@ -456,9 +471,12 @@ export function resolveRoute(site, path, context = {}) {
   if (!found) return { kind: 'notFound', status: RESOLUTION_STATUS.notFound, page: index.notFound }
   const { page } = found
 
-  // 3 · what an author wrote on the page: a redirect goes to its own destination, in one hop
+  // 3 · what an author wrote on the page: a redirect goes to its own destination, in one hop,
+  // resolved against the page's own route, from any address below it too
   if (typeof page.redirect === 'string' && page.redirect) {
-    const location = authoredRedirectLocation(index, found.route, page.redirect, { activeLocale, defaultLocale })
+    const below = found.template && found.subroute && found.subroute !== '/'
+    const own = found.template ? (below ? found.route.slice(0, -found.subroute.length) : found.route) : page.route
+    const location = authoredRedirectLocation(index, own, page.redirect, { activeLocale, defaultLocale })
     return { ...redirect(location, RESOLUTION_STATUS.pageRedirect, 'authored'), ...found }
   }
 

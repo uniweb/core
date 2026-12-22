@@ -534,17 +534,20 @@ export default class Website {
    *
    * @private
    */
-  _pageFor({ page, route, params, template }) {
+  _pageFor({ page, route, params, template, subroute }) {
     if (!template) return this._pageOfData.get(page)
-    if (this._dynamicPageCache.has(route)) return this._dynamicPageCache.get(route)
+    // The concrete page's own route: the path matched, less the part below it that is the page's
+    // own state (`subroute`, on a page that says `subroutes: true` — `resolve-route.js`).
+    const own = subroute && subroute !== '/' ? route.slice(0, -subroute.length) : route
+    if (this._dynamicPageCache.has(own)) return this._dynamicPageCache.get(own)
     const templatePage = this._pageOfData.get(page)
-    const result = templatePage ? this._createDynamicPage(templatePage, route, params) : null
+    const result = templatePage ? this._createDynamicPage(templatePage, own, params) : null
     if (!result) return undefined
     const { page: dynamicPage, recordsLoaded } = result
     // Only cache when the records were available at creation time. If DataStore was empty,
     // skip caching so the next render recreates the page with fresh data (correct title,
     // not-found state, etc.).
-    if (recordsLoaded) this._dynamicPageCache.set(route, dynamicPage)
+    if (recordsLoaded) this._dynamicPageCache.set(own, dynamicPage)
     return dynamicPage
   }
 

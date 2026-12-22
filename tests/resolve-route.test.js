@@ -470,93 +470,158 @@ describe('on a Website', () => {
   })
 })
 
-describe('an app page — `app: true` — answers the addresses below it', () => {
-  const APP_PAGES = [
+describe('a page that says `subroutes: true` owns the path below it', () => {
+  const PAGES_WITH_SUBROUTES = [
     page('/', { isIndex: true }),
     page('/about'),
-    page('/board', { app: true }),
+    page('/board', { subroutes: true }),
     page('/board/settings'),
-    page('/board/:id', { isDynamic: true, paramName: 'id' }),
-    page('/staff', { app: true }),
-    page('/staff/admin', { app: true }),
-    page('/wiki/:path*', { isDynamic: true, paramName: 'path' }),
+    page('/staff', { subroutes: true }),
+    page('/staff/admin', { subroutes: true }),
+    page('/projects/:id', { isDynamic: true, paramName: 'id', subroutes: true }),
+    page('/projects/:id/report', { isDynamic: true, paramName: 'id' }),
+    page('/wiki/:path*', { isDynamic: true, paramName: 'path', subroutes: true }),
+    page('/people', { subroutes: true }),
+    page('/people/:id', { isDynamic: true, paramName: 'id' }),
     page('/404', { title: 'Missing' }),
   ]
-  const apps = (config = {}) => content(config, APP_PAGES)
+  const site = (config = {}) => content(config, PAGES_WITH_SUBROUTES)
 
-  it('at its own address, the app shows `/`', () => {
-    expect(resolveRoute(apps(), '/board')).toMatchObject({ kind: 'page', status: 200, route: '/board', appPath: '/' })
-    expect(resolveRoute(apps(), '/board/')).toMatchObject({ kind: 'page', route: '/board', appPath: '/' })
+  it('at its own address, its subroute is `/`', () => {
+    expect(resolveRoute(site(), '/board')).toMatchObject({ kind: 'page', status: 200, route: '/board', subroute: '/' })
+    expect(resolveRoute(site(), '/board/')).toMatchObject({ kind: 'page', route: '/board', subroute: '/' })
+    expect(resolveRoute(site(), '/about').subroute).toBeUndefined()
   })
 
-  it('below it, the page answers and the app shows the rest — decoded, without a trailing slash', () => {
-    expect(resolveRoute(apps(), '/board/members/42')).toMatchObject({
-      kind: 'page', status: 200, route: '/board', template: null, params: {}, appPath: '/members/42',
-    })
-    expect(resolveRoute(apps(), '/board/members/42/')).toMatchObject({ appPath: '/members/42' })
-    expect(resolveRoute(apps(), '/board/members/Jos%C3%A9')).toMatchObject({ route: '/board', appPath: '/members/José' })
+  it('below it, the page answers the path, and its subroute is the rest — decoded, without a trailing slash', () => {
+    const below = resolveRoute(site(), '/board/members/42')
+    expect(below).toMatchObject({ kind: 'page', status: 200, route: '/board/members/42', template: null, params: {}, subroute: '/members/42' })
+    expect(below.page.route).toBe('/board')
+    expect(resolveRoute(site(), '/board/members/42/')).toMatchObject({ route: '/board/members/42', subroute: '/members/42' })
+    expect(resolveRoute(site(), '/board/members/Jos%C3%A9')).toMatchObject({ route: '/board/members/José', subroute: '/members/José' })
   })
 
   it('a page below it still answers its own address, static or parametric', () => {
-    expect(resolveRoute(apps(), '/board/settings')).toMatchObject({ kind: 'page', route: '/board/settings' })
-    expect(resolveRoute(apps(), '/board/settings').appPath).toBeUndefined()
-    expect(resolveRoute(apps(), '/board/42')).toMatchObject({ kind: 'page', route: '/board/42', template: '/board/:id' })
-    // …and only its own: two segments are the app's.
-    expect(resolveRoute(apps(), '/board/42/edit')).toMatchObject({ route: '/board', appPath: '/42/edit' })
+    expect(resolveRoute(site(), '/board/settings')).toMatchObject({ kind: 'page', route: '/board/settings' })
+    expect(resolveRoute(site(), '/board/settings').subroute).toBeUndefined()
+    expect(resolveRoute(site(), '/people/42')).toMatchObject({ kind: 'page', route: '/people/42', template: '/people/:id' })
+    expect(resolveRoute(site(), '/people')).toMatchObject({ kind: 'page', route: '/people', subroute: '/' })
   })
 
-  it('an app inside an app: the nearest one answers', () => {
-    expect(resolveRoute(apps(), '/staff/admin/users')).toMatchObject({ route: '/staff/admin', appPath: '/users' })
-    expect(resolveRoute(apps(), '/staff/admin')).toMatchObject({ route: '/staff/admin', appPath: '/' })
-    expect(resolveRoute(apps(), '/staff/users')).toMatchObject({ route: '/staff', appPath: '/users' })
+  it('⭐ an address below a page below it is that page’s to own: the deepest page an address reaches decides', () => {
+    // `/board/settings` and the record page `/people/42` own no path below them, so nothing does.
+    expect(resolveRoute(site(), '/board/settings/x')).toMatchObject({ kind: 'notFound', status: 404 })
+    expect(resolveRoute(site(), '/people/42/edit')).toMatchObject({ kind: 'notFound', status: 404 })
+    expect(resolveRoute(site(), '/projects/7/report/x')).toMatchObject({ kind: 'notFound' })
+    // …and a parametric page one level below takes every address there, so the page above it has
+    // its own address alone: `/people/members` is a record's page, and what is below it that page's.
+    expect(resolveRoute(site(), '/people/members/42')).toMatchObject({ kind: 'notFound' })
+  })
+
+  it('inside another, the nearest one answers', () => {
+    expect(resolveRoute(site(), '/staff/admin/users')).toMatchObject({ route: '/staff/admin/users', subroute: '/users' })
+    expect(resolveRoute(site(), '/staff/admin/users').page.route).toBe('/staff/admin')
+    expect(resolveRoute(site(), '/staff/admin')).toMatchObject({ route: '/staff/admin', subroute: '/' })
+    expect(resolveRoute(site(), '/staff/users').page.route).toBe('/staff')
   })
 
   it('a segment boundary: `/boardroom` is not below `/board`', () => {
-    expect(resolveRoute(apps(), '/boardroom')).toMatchObject({ kind: 'notFound', status: 404 })
-    expect(resolveRoute(apps(), '/nothing/here')).toMatchObject({ kind: 'notFound' })
+    expect(resolveRoute(site(), '/boardroom')).toMatchObject({ kind: 'notFound', status: 404 })
+    expect(resolveRoute(site(), '/nothing/here')).toMatchObject({ kind: 'notFound' })
   })
 
-  it('a parametric page above the app answers none of its addresses, and the rest of its own', () => {
-    const pages = [page('/', { isIndex: true }), page('/board', { app: true }), page('/:path*', { isDynamic: true, paramName: 'path' })]
-    expect(resolveRoute(content({}, pages), '/board/members')).toMatchObject({ route: '/board', appPath: '/members' })
+  it('a parametric page above it answers none of its addresses, and the rest of its own', () => {
+    const pages = [page('/', { isIndex: true }), page('/board', { subroutes: true }), page('/:path*', { isDynamic: true, paramName: 'path' })]
+    expect(resolveRoute(content({}, pages), '/board/members')).toMatchObject({ route: '/board/members', subroute: '/members' })
     expect(resolveRoute(content({}, pages), '/elsewhere/deep')).toMatchObject({ template: '/:path*', params: { path: 'elsewhere/deep' } })
   })
 
-  it('an app at the root answers every address no page answers', () => {
-    const pages = [page('/', { isIndex: true, app: true }), page('/about'), page('/files/:path*', { isDynamic: true, paramName: 'path' })]
-    expect(resolveRoute(content({}, pages), '/')).toMatchObject({ kind: 'page', route: '/', appPath: '/' })
-    expect(resolveRoute(content({}, pages), '/members/42')).toMatchObject({ route: '/', appPath: '/members/42' })
+  it('at the root, it owns every address no page answers', () => {
+    const pages = [page('/', { isIndex: true, subroutes: true }), page('/about'), page('/files/:path*', { isDynamic: true, paramName: 'path' })]
+    expect(resolveRoute(content({}, pages), '/')).toMatchObject({ kind: 'page', route: '/', subroute: '/' })
+    expect(resolveRoute(content({}, pages), '/members/42')).toMatchObject({ route: '/members/42', subroute: '/members/42' })
+    expect(resolveRoute(content({}, pages), '/members/42').page.route).toBe('/')
     expect(resolveRoute(content({}, pages), '/about')).toMatchObject({ route: '/about' })
     expect(resolveRoute(content({}, pages), '/files/a/b')).toMatchObject({ template: '/files/:path*' })
   })
 
+  it('a parametric page owns the path below it too: its record’s page, in a state', () => {
+    expect(resolveRoute(site(), '/projects/7')).toMatchObject({ kind: 'page', route: '/projects/7', template: '/projects/:id', params: { id: '7' }, subroute: '/' })
+    expect(resolveRoute(site(), '/projects/7/files/a')).toMatchObject({
+      kind: 'page', route: '/projects/7/files/a', template: '/projects/:id', params: { id: '7' }, subroute: '/files/a',
+    })
+    // A page below it keeps its own address.
+    expect(resolveRoute(site(), '/projects/7/report')).toMatchObject({ template: '/projects/:id/report', params: { id: '7' } })
+    expect(resolveRoute(site(), '/projects/7/report').subroute).toBeUndefined()
+  })
+
+  it('a catch-all owns nothing below it: its parameter takes the rest already', () => {
+    expect(resolveRoute(site(), '/wiki/a/b')).toMatchObject({ template: '/wiki/:path*', params: { path: 'a/b' } })
+    expect(resolveRoute(site(), '/wiki/a/b').subroute).toBeUndefined()
+  })
+
+  it('⭐ a parametric page owns a prefix only where it is the page there', () => {
+    const pages = [
+      page('/', { isIndex: true }),
+      page('/:section', { isDynamic: true, paramName: 'section', subroutes: true }),
+      page('/board'),
+      page('/item', { hasContent: false }),
+      page('/item/:id', { isDynamic: true, paramName: 'id' }),
+    ]
+    // `/board` is a page of its own, which owns no path below it.
+    expect(resolveRoute(content({}, pages), '/board/x')).toMatchObject({ kind: 'notFound' })
+    // `/item` is a page of its own too, and its parametric page answers below it.
+    expect(resolveRoute(content({}, pages), '/item/7')).toMatchObject({ kind: 'page', template: '/item/:id', params: { id: '7' } })
+    expect(resolveRoute(content({}, pages), '/item/7').subroute).toBeUndefined()
+    // Where it is the page, it owns the path below.
+    expect(resolveRoute(content({}, pages), '/other/x/y')).toMatchObject({ template: '/:section', params: { section: 'other' }, subroute: '/x/y' })
+  })
+
+  it('at one depth, a static page that owns the path wins over a parametric one', () => {
+    const pages = [page('/', { isIndex: true }), page('/:section', { isDynamic: true, paramName: 'section', subroutes: true }), page('/board', { subroutes: true })]
+    expect(resolveRoute(content({}, pages), '/board/x')).toMatchObject({ route: '/board/x', template: null, subroute: '/x' })
+    expect(resolveRoute(content({}, pages), '/other/x')).toMatchObject({ template: '/:section', params: { section: 'other' }, subroute: '/x' })
+  })
+
+  it("an authored redirect resolves against the page's own route, from an address below it too", () => {
+    const pages = [
+      page('/', { isIndex: true }),
+      page('/old', { subroutes: true, redirect: 'next' }),
+      page('/item/:id', { isDynamic: true, paramName: 'id', subroutes: true, redirect: 'next' }),
+    ]
+    expect(resolveRoute(content({}, pages), '/old')).toMatchObject({ kind: 'redirect', status: 302, location: '/old/next', reason: 'authored' })
+    expect(resolveRoute(content({}, pages), '/old/a/b')).toMatchObject({ kind: 'redirect', status: 302, location: '/old/next' })
+    expect(resolveRoute(content({}, pages), '/item/7/a/b')).toMatchObject({ kind: 'redirect', location: '/item/7/next' })
+  })
+
   it('in a locale: the page by its translated route, the rest as asked — and one URL per page per language', () => {
-    const fr = apps({ activeLocale: 'fr', i18n: { routeTranslations: { fr: { '/board': '/conseil' } } } })
-    expect(resolveRoute(fr, '/fr/conseil/members/42')).toMatchObject({ kind: 'page', route: '/board', appPath: '/members/42' })
-    expect(resolveRoute(fr, '/fr/conseil')).toMatchObject({ kind: 'page', route: '/board', appPath: '/' })
+    const fr = site({ activeLocale: 'fr', i18n: { routeTranslations: { fr: { '/board': '/conseil' } } } })
+    expect(resolveRoute(fr, '/fr/conseil/members/42')).toMatchObject({ kind: 'page', route: '/board/members/42', subroute: '/members/42' })
+    expect(resolveRoute(fr, '/fr/conseil')).toMatchObject({ kind: 'page', route: '/board', subroute: '/' })
     expect(resolveRoute(fr, '/fr/board/members/42')).toMatchObject({ kind: 'redirect', status: 301, location: '/fr/conseil/members/42', reason: 'locale' })
     // A payload whose pages carry the locale's own routes.
-    const own = content({ activeLocale: 'fr' }, [page('/', { isIndex: true }), page('/conseil', { app: true })])
-    expect(resolveRoute(own, '/fr/conseil/members/42')).toMatchObject({ route: '/conseil', appPath: '/members/42' })
+    const own = content({ activeLocale: 'fr' }, [page('/', { isIndex: true }), page('/conseil', { subroutes: true })])
+    expect(resolveRoute(own, '/fr/conseil/members/42')).toMatchObject({ route: '/conseil/members/42', subroute: '/members/42' })
   })
 
   it('the unprefixed locale asked for with its prefix is still the one 301, the rest kept', () => {
-    expect(resolveRoute(apps(), '/en/board/members/42')).toMatchObject({ kind: 'redirect', status: 301, location: '/board/members/42' })
+    expect(resolveRoute(site(), '/en/board/members/42')).toMatchObject({ kind: 'redirect', status: 301, location: '/board/members/42' })
   })
 
-  it('a parametric page saying `app: true` is a parametric page, nothing more', () => {
-    const pages = [page('/', { isIndex: true }), page('/projects/:id', { isDynamic: true, paramName: 'id', app: true })]
-    expect(resolveRoute(content({}, pages), '/projects/7')).toMatchObject({ template: '/projects/:id' })
-    expect(resolveRoute(content({}, pages), '/projects/7').appPath).toBeUndefined()
-    expect(resolveRoute(content({}, pages), '/projects/7/settings')).toMatchObject({ kind: 'notFound' })
+  it('a Website finds the page for an address below it, as its own Page', () => {
+    const website = new Website({ content: site() })
+    const found = website.getPage('/board/members/42')
+    expect(found?.route).toBe('/board')
+    expect(found?.subroutes).toBe(true)
+    expect(website.resolveRoute('/board/members/42')).toMatchObject({ kind: 'page', route: '/board/members/42', subroute: '/members/42', page: found })
+    expect(website.getPage('/about')?.subroutes).toBe(false)
   })
 
-  it('a Website finds the app page for an address below it, as its own Page', () => {
-    const website = new Website({ content: apps() })
-    const page = website.getPage('/board/members/42')
-    expect(page?.route).toBe('/board')
-    expect(page?.app).toBe(true)
-    expect(website.resolveRoute('/board/members/42')).toMatchObject({ kind: 'page', appPath: '/members/42', page })
-    expect(website.getPage('/about')?.app).toBe(false)
+  it("a Website makes a parametric page from its own route, whatever the address below it", () => {
+    const website = new Website({ content: site() })
+    const found = website.getPage('/projects/7/files/a')
+    expect(found?.route).toBe('/projects/7')
+    expect(found?.subroutes).toBe(true)
+    expect(found?.dynamicContext).toMatchObject({ templateRoute: '/projects/:id', paramValue: '7' })
   })
 })
