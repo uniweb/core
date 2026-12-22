@@ -16,7 +16,9 @@
  *
  * What it does NOT decide: whether the record behind a parametric page exists. That is a data
  * question, answered by the render's data step (`Website#_createDynamicPage`); the question a
- * records service is asked for it is the other vector file (`record-miss`).
+ * records service is asked for it is the other vector file (`record-miss`). Nor which of an app's
+ * screens an address shows: a page that says `app: true` answers the addresses below it, and the
+ * app on it reads its own address from the answer (`appPath`).
  *
  * @module @uniweb/core/resolve-route
  */
@@ -42,6 +44,8 @@ export const RESOLUTION_STATUS = Object.freeze({
 
 const hasContent = (page) => (page.hasContent ?? (Array.isArray(page.sections) && page.sections.length > 0)) === true
 const isIndex = (page) => page.isIndex === true
+// A page that is an app: it says `app: true`, and its route holds no parameter.
+const isApp = (page) => page.app === true && !isDynamicRoute(page.route)
 
 /** An index page's own URL: `/articles/index` → `/articles`. */
 function navRoute(page) {
@@ -92,6 +96,8 @@ export function routeIndex(content = {}) {
     pages,
     byRoute,
     childrenOf,
+    // The pages that answer the addresses below them (`appAbove`).
+    apps: pages.filter(isApp),
     notFound: content?.notFound || all.find((p) => p?.route === NOT_FOUND_ROUTE) || null,
     translations,
     siteDefaultLocale,
@@ -276,49 +282,81 @@ function askedRoute(path, activeLocale, defaultLocale) {
  * page of that canonical route (a folder resolving to its `isIndex` child either way); else that
  * canonical route as this locale shows it, on a payload of the locale's own routes; else an index
  * page whose own URL is one of them; else the parametric pages in page order, against the
- * canonical route, the path as given and the locale's route. A static page always wins.
+ * canonical route, the path as given and the locale's route; else the app page above the path
+ * (`appAbove`). A static page always wins.
  *
- * @returns {{ page: Object, route: string, params: Object, template: string|null } | null}
+ * ⭐ **An app answers every address below its page that no page below its page answers.** A page
+ * that says `app: true` holds a section type that is a web app, whose screens are its own
+ * addresses: `/board/members/42` is the board's page, and the app shows `/members/42`. So a page
+ * below the app's page, static or parametric, still answers its own address, and a parametric page
+ * above it (a root `/:path*`) answers none below it. The answer carries the app's own address as
+ * `appPath`, `/` at the page itself.
+ *
+ * @returns {{ page: Object, route: string, params: Object, template: string|null, appPath?: string } | null}
  */
 function findPage(index, path, { activeLocale, defaultLocale }) {
   const asGiven = askedRoute(path, activeLocale, defaultLocale)
 
   const promoted = (page) => (index.childrenOf.get(page.route) || []).find(isIndex) || page
   const exactly = (route) => index.byRoute.get(route)
+  const at = (page) => ({ page, route: page.route, params: {}, template: null, ...(isApp(page) ? { appPath: '/' } : {}) })
 
   const direct = exactly(asGiven)
-  if (direct) {
-    const page = promoted(direct)
-    return { page, route: page.route, params: {}, template: null }
-  }
+  if (direct) return at(promoted(direct))
 
   const reversed = reverseTranslateRoute(index, asGiven, activeLocale)
   const canonical = reversed === '/' ? '/' : reversed.replace(/\/$/, '')
   const exact = exactly(canonical)
-  if (exact) {
-    const page = promoted(exact)
-    return { page, route: page.route, params: {}, template: null }
-  }
+  if (exact) return at(promoted(exact))
 
   // A canonical route asked for on a payload whose pages carry this locale's own routes.
   const shown = translateRoute(index, canonical, activeLocale)
   const translated = shown !== asGiven ? exactly(shown) : null
-  if (translated) {
-    const page = promoted(translated)
-    return { page, route: page.route, params: {}, template: null }
-  }
+  if (translated) return at(promoted(translated))
 
   const indexPage = index.pages.find((p) => isIndex(p) && (navRoute(p) === canonical || navRoute(p) === shown))
-  if (indexPage) return { page: indexPage, route: indexPage.route, params: {}, template: null }
+  if (indexPage) return at(indexPage)
 
-  for (const candidate of new Set([canonical, asGiven, shown])) {
+  const candidates = [...new Set([canonical, asGiven, shown])]
+  const app = index.apps.length > 0 ? appAbove(index, candidates) : null
+  for (const candidate of candidates) {
     for (const page of index.pages) {
       if (!isDynamicRoute(page.route)) continue
+      if (app && !isBelow(page.route, app.route)) continue
       const hit = matchDynamicRoute(page.route, candidate)
       if (hit) return { page, route: candidate, params: hit.params, template: page.route }
     }
   }
+  if (app) return { page: app.page, route: app.page.route, params: {}, template: null, appPath: app.appPath }
   return null
+}
+
+/** Whether `route` is below `above`, at a segment boundary: every route but the root is below it. */
+function isBelow(route, above) {
+  return above === '/' ? route !== '/' : route.startsWith(`${above}/`)
+}
+
+/**
+ * ⭐ THE APP A PATH IS BELOW — of the pages that say `app: true`, the one whose own URL is the
+ * longest prefix of a form of the path (canonical, as given, as this locale shows it), and the rest
+ * of that form: the app's own address, `/members/42` under `/board`. Its rest is never translated,
+ * since the app's addresses are not pages and have no slugs. Null when no app page is above it.
+ *
+ * @param {Object} index - a `routeIndex`
+ * @param {string[]} candidates - forms of the path, decoded, without a trailing slash
+ * @returns {{ page: Object, route: string, appPath: string } | null}
+ */
+function appAbove(index, candidates) {
+  let best = null
+  for (const candidate of candidates) {
+    for (const page of index.apps) {
+      const route = navRoute(page)
+      if (candidate === route || !isBelow(candidate, route)) continue
+      if (best && route.length <= best.route.length) continue
+      best = { page, route, appPath: route === '/' ? candidate : candidate.slice(route.length) }
+    }
+  }
+  return best
 }
 
 /**
@@ -348,7 +386,7 @@ export function landingRoute(site, page, seen = new Set()) {
  * ⭐ **RESOLVE A PATH** against one locale's site content.
  *
  * ```
- * { kind: 'page',     status: 200, page, route, params, template }
+ * { kind: 'page',     status: 200, page, route, params, template, appPath? }   — `appPath`: an app page's own address
  * { kind: 'redirect', status: 302 | 301, location, reason: 'authored' | 'container' | 'locale', page?, … }
  * { kind: 'rewrite',  target, page, … }          — the page is served from `target`, by a host that proxies
  * { kind: 'notFound', status: 404, page }        — `page`: the site's not-found page, or null
@@ -360,8 +398,8 @@ export function landingRoute(site, page, seen = new Set()) {
  *    a page, to this locale's own URL for it: `/fr/about` on a French host is `/a-propos`, in one
  *    hop. Ruled 2026-09-30 [Diego]; until then no page matched it. ⛔ Until 2026-10-01 it went to the
  *    rest as written, and `/about` was a second `301`.
- * 2. **The page** (`findPage`). None ⇒ `notFound`, with the site's not-found page: its
- *    `notFound` content, else the page at `/404`.
+ * 2. **The page** (`findPage`), an app's page for an address below it included. None ⇒
+ *    `notFound`, with the site's not-found page: its `notFound` content, else the page at `/404`.
  * 3. **An authored `redirect:`** ⇒ a `302` to it: a page of the site in this locale, anything
  *    else as written (`authoredRedirectLocation`).
  * 4. **An authored `rewrite:`** ⇒ the page is served from there; only a host that proxies can.

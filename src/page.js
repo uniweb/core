@@ -59,6 +59,10 @@ export default class Page {
     this.redirect = pageData.redirect || null
     // Rewrite target (if set, this route is served by an external site)
     this.rewrite = pageData.rewrite || null
+    // An app's page (`app: true` in page.yml): it answers every address below it that no page below
+    // it answers, and the section type on it shows those addresses as its own screens
+    // (`resolve-route.js`, `appPath`).
+    this.app = pageData.app === true
 
     // This page's answer on section-level instrumentation (`trackSections` in
     // page.yml) — an OVERRIDE, not a switch.
