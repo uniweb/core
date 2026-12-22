@@ -291,8 +291,10 @@ function askedRoute(path, activeLocale, defaultLocale) {
  * which the code on it reads and draws, when the page says `subroutes: true`, and nothing when it
  * doesn't. A members' area at `/board` shows `/board/members/42` as its `/members/42`, a document
  * viewer its path, a map its position. So a page below it, static or parametric, still answers its
- * own address, an address below that page is that page's to own or not, and a parametric page above
- * it (a root `/:path*`) answers none below it. A parametric page may own the path below it too:
+ * own address, and an address below that page is that page's to own or not: where it owns nothing,
+ * the claim ends, and a root `/:path*` answers `/board/settings/x`. A parametric page that isn't
+ * below it answers none of the addresses it owns: `/board/x` is the board's, though `/:section/:id`
+ * matches it. A parametric page may own the path below it too:
  * `/projects/7/files/a` is project 7's page, showing `/files/a`. The answer's `route` is the path it
  * answers, as for a parametric page, so a render of it draws that state; the page's own route is
  * `route` less `subroute`, which is `/` at the page itself.
