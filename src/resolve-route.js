@@ -68,9 +68,15 @@ export function routeIndex(content = {}) {
 
   // The one parent rule (`parentRouteOf`), over the same relation `Website#buildPageHierarchy`
   // links: a page's children, in page order.
-  // A route's page: the FIRST page holding it, as a lookup in page order finds it.
+  // A route's page: the FIRST page holding it, as a lookup in page order finds it, but for a folder's
+  // index page published at the folder's own route (its `parent` is that route): the folder has no
+  // content of its own, so the index page is the page its address shows, and its config, such as
+  // `subroutes`, is that address's.
   const byRoute = new Map()
-  for (const page of pages) if (!byRoute.has(page.route)) byRoute.set(page.route, page)
+  for (const page of pages) {
+    const held = byRoute.get(page.route)
+    if (!held || (isIndex(page) && page.parent === page.route && !isIndex(held))) byRoute.set(page.route, page)
+  }
   const has = (route) => byRoute.has(route)
   const childrenOf = new Map()
   for (const page of pages) {
@@ -78,6 +84,12 @@ export function routeIndex(content = {}) {
     if (!parent || parent === page.route) continue
     if (!childrenOf.has(parent)) childrenOf.set(parent, [])
     childrenOf.get(parent).push(page)
+  }
+  // Where an index page is shown: its folder's address (`/board` for `/board/home`).
+  const shownAt = new Map()
+  for (const [parent, children] of childrenOf) {
+    const index = children.find(isIndex)
+    if (index) shownAt.set(index, parent)
   }
 
   const translations = {}
@@ -97,6 +109,7 @@ export function routeIndex(content = {}) {
     pages,
     byRoute,
     childrenOf,
+    shownAt,
     // Whether any page owns the path below it (`claimAbove`): with none, no path asks.
     hasSubroutes: pages.some(claimsSubroutes),
     notFound: content?.notFound || all.find((p) => p?.route === NOT_FOUND_ROUTE) || null,
@@ -330,7 +343,7 @@ function findPage(index, path, { activeLocale, defaultLocale }) {
   for (const candidate of candidates) {
     for (const page of index.pages) {
       if (!isDynamicRoute(page.route)) continue
-      if (claim && !isBelow(page.route, navRoute(claim.page))) continue
+      if (claim && !isBelow(page.route, shownRoute(index, claim.page))) continue
       const hit = matchDynamicRoute(page.route, candidate)
       if (hit) return { page, route: candidate, params: hit.params, template: page.route, ...atItself(page) }
     }
@@ -366,14 +379,22 @@ function claimAbove(index, path, context) {
   if (typeof parent?.subroute !== 'string') return null
   const last = decodeRouteValue(asked.slice(cut))
   const subroute = parent.subroute === '/' ? last : parent.subroute + last
-  const own = ownRoute(parent)
+  const own = ownRoute(index, parent)
   return { page: parent.page, path: own === '/' ? subroute : own + subroute, subroute, params: parent.params, template: parent.template }
 }
 
-/** The route of the page an answer names, at its own address: the path it answers less its subroute. */
-function ownRoute({ page, route, template, subroute }) {
+/**
+ * The route of the page an answer names, at its own address: the path it answers less its subroute,
+ * where an index page's address is its folder's (`shownRoute`).
+ */
+function ownRoute(index, { page, route, template, subroute }) {
   if (subroute && subroute !== '/') return route.slice(0, -subroute.length) || '/'
-  return template ? route : navRoute(page)
+  return template ? route : shownRoute(index, page)
+}
+
+/** The address a page is shown at: an index page's folder's, else its own URL (`navRoute`). */
+function shownRoute(index, page) {
+  return index.shownAt?.get(page) ?? navRoute(page)
 }
 
 /**

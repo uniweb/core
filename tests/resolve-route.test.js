@@ -617,6 +617,30 @@ describe('a page that says `subroutes: true` owns the path below it', () => {
     expect(website.getPage('/about')?.subroutes).toBe(false)
   })
 
+  it("a folder's index page published at the folder's route is the page there, its claim the address's", () => {
+    // Two entries at one address, as a backend publishes a folder and its index page.
+    const pages = (folder, index) => [
+      page('/', { isIndex: true }),
+      { route: '/board', parent: null, isIndex: false, hasContent: false, ...folder },
+      { route: '/board', parent: '/board', isIndex: true, hasContent: true, ...index },
+      page('/404'),
+    ]
+    const claims = content({}, pages({}, { subroutes: true }))
+    expect(resolveRoute(claims, '/board')).toMatchObject({ kind: 'page', route: '/board', subroute: '/', page: { isIndex: true } })
+    expect(resolveRoute(claims, '/board/members/42')).toMatchObject({ kind: 'page', route: '/board/members/42', subroute: '/members/42', page: { isIndex: true } })
+    // The folder has no content to draw a state with: what it says of its subroutes counts for nothing.
+    const folderSays = content({}, pages({ subroutes: true }, {}))
+    expect(resolveRoute(folderSays, '/board')).toMatchObject({ kind: 'page', route: '/board', page: { isIndex: true } })
+    expect(resolveRoute(folderSays, '/board')).not.toHaveProperty('subroute')
+    expect(resolveRoute(folderSays, '/board/members/42')).toMatchObject({ kind: 'notFound' })
+  })
+
+  it('a claim through an index page of its own route is answered at the address the page is shown at', () => {
+    const shape = content({}, [page('/', { isIndex: true }), empty('/board'), page('/board/home', { isIndex: true, subroutes: true }), page('/404')])
+    expect(resolveRoute(shape, '/board/members/42')).toMatchObject({ kind: 'page', route: '/board/members/42', subroute: '/members/42', page: { route: '/board/home' } })
+    expect(resolveRoute(shape, '/board/home/x')).toMatchObject({ kind: 'page', route: '/board/x', subroute: '/x' })
+  })
+
   it("a Website makes a parametric page from its own route, whatever the address below it", () => {
     const website = new Website({ content: site() })
     const found = website.getPage('/projects/7/files/a')
