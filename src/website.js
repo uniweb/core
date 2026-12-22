@@ -430,10 +430,18 @@ export default class Website {
    * @private
    */
   buildPageHierarchy() {
-    // Build a map of route to page for parent lookup
+    // Build a map of route to page for parent lookup: the first page at a route, as the resolver's
+    // lookup finds it, but never a folder's index page where its folder shares the route (below).
     const pageMap = new Map()
+    const entriesAt = new Map()
+    for (const page of this.pages) entriesAt.set(page.route, (entriesAt.get(page.route) || 0) + 1)
+    // A folder's index page published at the folder's own route, as a backend publishes one: its
+    // declared parent is that route, which its folder holds too. It is the folder's child, never
+    // the page's above the folder (`isFolderIndex` in `./resolve-route.js`, the resolver's rule).
+    // ⛔ Until 2026-12-22 it was the page above's, so a menu listed it beside its own folder.
+    const ofFolder = (page) => page.isIndex && page.parentRoute === page.route && entriesAt.get(page.route) > 1
     for (const page of this.pages) {
-      pageMap.set(page.route, page)
+      if (!pageMap.has(page.route) || (ofFolder(pageMap.get(page.route)) && !ofFolder(page))) pageMap.set(page.route, page)
     }
 
     // ⭐ THE ONE PARENT RULE (`parentRouteOf`, `./route-match.js`): the declared
@@ -446,7 +454,7 @@ export default class Website {
     // nothing. Children arrays are needed for nav filtering and getNavigableRoute.
     const has = (route) => pageMap.has(route)
     for (const page of this.pages) {
-      const parentRoute = parentRouteOf(page.route, { declared: page.parentRoute, has })
+      const parentRoute = ofFolder(page) ? page.route : parentRouteOf(page.route, { declared: page.parentRoute, has })
       const parent = parentRoute ? pageMap.get(parentRoute) : null
       if (parent && parent !== page) {
         parent.children.push(page)

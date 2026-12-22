@@ -641,6 +641,55 @@ describe('a page that says `subroutes: true` owns the path below it', () => {
     expect(resolveRoute(shape, '/board/home/x')).toMatchObject({ kind: 'page', route: '/board/x', subroute: '/x' })
   })
 
+  it("a folder's index page published at the folder's route is that folder's, not the page above it", () => {
+    // As a backend publishes them: a folder and its index page share the folder's route, and the
+    // index page's `parent` is that route. Inside another page, the index page is still its
+    // folder's: the page above answers its own address.
+    const folder = (route, extra = {}) => ({ route, parent: parentOf(route), isIndex: false, hasContent: false, sections: [], ...extra })
+    const indexOf = (route, extra = {}) => ({ route, parent: route, isIndex: true, hasContent: true, sections: [{ type: 'Text' }], ...extra })
+    const parentOf = (route) => route.slice(0, route.lastIndexOf('/')) || null
+    const i = content({}, [page('/', { isIndex: true }), page('/docs'), folder('/docs/guide'), indexOf('/docs/guide'), page('/404')])
+    expect(resolveRoute(i, '/docs')).toMatchObject({ kind: 'page', route: '/docs', page: { route: '/docs', title: '/docs' } })
+    expect(resolveRoute(i, '/docs/guide')).toMatchObject({ kind: 'page', route: '/docs/guide', page: { isIndex: true } })
+    const j = content({}, [page('/', { isIndex: true }), folder('/docs'), indexOf('/docs', { title: 'docs index' }), folder('/docs/guide'), indexOf('/docs/guide', { title: 'guide index' }), page('/404')])
+    expect(resolveRoute(j, '/docs')).toMatchObject({ kind: 'page', route: '/docs', page: { title: 'docs index' } })
+    expect(resolveRoute(j, '/docs/guide')).toMatchObject({ kind: 'page', route: '/docs/guide', page: { title: 'guide index' } })
+    // The same shape at a parametric route: the index page is the page at each of its addresses.
+    const l = content({}, [page('/', { isIndex: true }), folder('/team'), indexOf('/team'), folder('/team/:id'), indexOf('/team/:id', { subroutes: true }), page('/404')])
+    expect(resolveRoute(l, '/team/7')).toMatchObject({ kind: 'page', route: '/team/7', template: '/team/:id', params: { id: '7' }, subroute: '/', page: { isIndex: true } })
+    expect(resolveRoute(l, '/team/7/edit')).toMatchObject({ kind: 'page', route: '/team/7/edit', template: '/team/:id', subroute: '/edit', page: { isIndex: true } })
+  })
+
+  it('a page with no content lands on a page, never on a pattern', () => {
+    // A parametric page addresses a record: it is no place to land without one.
+    const k = content({}, [page('/', { isIndex: true }), empty('/blog'), page('/blog/:id', { isDynamic: true }), page('/404')])
+    expect(resolveRoute(k, '/blog')).toMatchObject({ kind: 'page', status: 200, route: '/blog' })
+    const later = content({}, [page('/', { isIndex: true }), empty('/blog'), page('/blog/:id', { isDynamic: true }), page('/blog/archive'), page('/404')])
+    expect(resolveRoute(later, '/blog')).toMatchObject({ kind: 'redirect', status: 302, location: '/blog/archive' })
+    // A parametric page with no content lands on its content, at its own address: `/blog/7/edit`.
+    const below = content({}, [page('/', { isIndex: true }), page('/blog'), empty('/blog/:id', { isDynamic: true }), page('/blog/:id/edit'), page('/404')])
+    expect(resolveRoute(below, '/blog/7')).toMatchObject({ kind: 'redirect', status: 302, location: '/blog/7/edit' })
+    // …and on nothing where its only content is another pattern below it.
+    const deeper = content({}, [page('/', { isIndex: true }), page('/blog'), empty('/blog/:id', { isDynamic: true }), page('/blog/:id/:tab'), page('/404')])
+    expect(resolveRoute(deeper, '/blog/7')).toMatchObject({ kind: 'page', status: 200, route: '/blog/7' })
+  })
+
+  it("a Website puts a folder's index page of the folder's route under its folder, not beside it", () => {
+    const pages = [
+      page('/', { isIndex: true }),
+      page('/docs'),
+      { route: '/docs/guide', parent: '/docs', isIndex: false, hasContent: false, sections: [], title: 'Guide' },
+      { route: '/docs/guide', parent: '/docs/guide', isIndex: true, sections: [{ type: 'Text' }], title: 'Guide home' },
+      page('/404'),
+    ]
+    const website = new Website({ content: { pages, config: {} } })
+    const docs = website.pages.find((p) => p.route === '/docs')
+    expect(docs.children.map((p) => p.title)).toEqual(['Guide'])
+    expect(docs.children[0].children.map((p) => p.title)).toEqual(['Guide home'])
+    expect(website.getPage('/docs')?.title).toBe('/docs')
+    expect(website.getPage('/docs/guide')?.title).toBe('Guide home')
+  })
+
   it("a Website makes a parametric page from its own route, whatever the address below it", () => {
     const website = new Website({ content: site() })
     const found = website.getPage('/projects/7/files/a')

@@ -44,6 +44,10 @@ export const RESOLUTION_STATUS = Object.freeze({
 
 const hasContent = (page) => (page.hasContent ?? (Array.isArray(page.sections) && page.sections.length > 0)) === true
 const isIndex = (page) => page.isIndex === true
+// A folder's index page published at the folder's own route, as a backend publishes one: its `parent`
+// is that route, which another entry, the folder, holds. It is the folder's child, never the page's
+// above the folder (`parentRouteOf` passes over a parent that is the page's own route).
+const isFolderIndex = (page, entriesAt) => isIndex(page) && page.parent === page.route && entriesAt(page.route) > 1
 // A page that owns the path below its address: it says `subroutes: true`. A catch-all's route
 // (`/wiki/:path*`) already takes every address below its parent as its parameter, so it owns none.
 const claimsSubroutes = (page) => page.subroutes === true && !page.route.endsWith('*')
@@ -78,10 +82,14 @@ export function routeIndex(content = {}) {
     if (!held || (isIndex(page) && page.parent === page.route && !isIndex(held))) byRoute.set(page.route, page)
   }
   const has = (route) => byRoute.has(route)
+  const held = new Map()
+  for (const page of pages) held.set(page.route, (held.get(page.route) || 0) + 1)
+  const entriesAt = (route) => held.get(route) || 0
   const childrenOf = new Map()
   for (const page of pages) {
-    const parent = parentRouteOf(page.route, { declared: page.parent || null, has })
-    if (!parent || parent === page.route) continue
+    const ofFolder = isFolderIndex(page, entriesAt)
+    const parent = ofFolder ? page.route : parentRouteOf(page.route, { declared: page.parent || null, has })
+    if (!parent || (parent === page.route && !ofFolder)) continue
     if (!childrenOf.has(parent)) childrenOf.set(parent, [])
     childrenOf.get(parent).push(page)
   }
@@ -345,7 +353,11 @@ function findPage(index, path, { activeLocale, defaultLocale }) {
       if (!isDynamicRoute(page.route)) continue
       if (claim && !isBelow(page.route, shownRoute(index, claim.page))) continue
       const hit = matchDynamicRoute(page.route, candidate)
-      if (hit) return { page, route: candidate, params: hit.params, template: page.route, ...atItself(page) }
+      // A parametric folder shows its index page, as a static one does.
+      if (hit) {
+        const shown = promoted(page)
+        return { page: shown, route: candidate, params: hit.params, template: page.route, ...atItself(shown) }
+      }
     }
   }
   if (claim) return { page: claim.page, route: claim.path, params: claim.params, template: claim.template, subroute: claim.subroute }
@@ -400,21 +412,27 @@ function shownRoute(index, page) {
 /**
  * Where a page with no content of its own lands: itself when it has an `isIndex` child, else its
  * first descendant with content, depth-first in page order — or null when nothing in it has
- * content.
+ * content. A landing is an address: a descendant whose route has a parameter of its own (a page
+ * for a record, `/blog/:id` under `/blog`) is none, and neither is anything below it. A
+ * parametric page lands where its own parameters fill the route (`/blog/:id/edit` for
+ * `/blog/:id`), which `resolveRoute` writes with the address it was asked for. ⛔ Until 2026-12-22
+ * a container of a parametric page landed on its pattern, and was redirected to `/blog/:id`.
  *
  * @param {Object} site - a locale's site content, or its `routeIndex`
  * @param {Object} page - a page of it
  * @returns {string|null}
  */
-export function landingRoute(site, page, seen = new Set()) {
+export function landingRoute(site, page, seen = new Set(), base = page?.route) {
   const index = indexOf(site)
   if (!page || seen.has(page.route)) return null
   seen.add(page.route)
+  const own = typeof base === 'string' && page.route.startsWith(base) ? page.route.slice(base.length) : page.route
+  if (isDynamicRoute(own)) return null
   if (hasContent(page)) return page.route
   const children = index.childrenOf.get(page.route) || []
   if (children.some(isIndex)) return page.route
   for (const child of children) {
-    const route = landingRoute(index, child, seen)
+    const route = landingRoute(index, child, seen, base)
     if (route) return route
   }
   return null
@@ -518,7 +536,10 @@ export function resolveRoute(site, path, context = {}) {
   if (!hasContent(page)) {
     const landing = landingRoute(index, page)
     if (landing && landing !== page.route) {
-      const location = localeUrl(index, activeLocale, landing, { activeLocale, defaultLocale })
+      // A parametric page's landing, at the address it was asked for: `/blog/7/edit` for `/blog/:id/edit`.
+      const below = found.subroute && found.subroute !== '/' ? found.subroute.length : 0
+      const at = found.template ? found.route.slice(0, found.route.length - below) + landing.slice(found.template.length) : landing
+      const location = localeUrl(index, activeLocale, at, { activeLocale, defaultLocale })
       return { ...redirect(location, RESOLUTION_STATUS.pageRedirect, 'container'), ...found }
     }
   }
