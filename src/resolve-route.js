@@ -715,20 +715,24 @@ function removeDotSegments(path) {
  *
  * - A URL with a scheme, a protocol-relative one, or a path that already carries a served locale's
  *   prefix: as written — the author named where.
- * - A path naming a page of the site: that page's URL in this locale (`localeUrl`) — its prefix and
- *   its translated slugs — with any query or fragment kept.
+ * - A path the site answers in this locale, a page or a path a page owns (`subroutes`): its URL in
+ *   this locale (`localeUrl`) — its prefix and its translated slugs — with any query or fragment kept.
  * - Any other path — a file, a route the site does not hold: as written.
  *
  * The author wrote the target against the CANONICAL routes, whatever routes the payload's pages
- * carry: a relative one resolves against the page's canonical route, and a page is found by its
- * canonical route or, on a payload whose pages carry this locale's own routes, through the
- * translations. Both kinds of payload give one answer.
+ * carry: a relative one resolves against the page's canonical route. Whether the site answers it is
+ * the lookup's answer for the target as this locale shows it, asked in this locale, as a visitor
+ * sent there would ask it. So both kinds of payload give one answer, and a page that owns the path
+ * below it counts exactly where the lookup counts it.
  *
  * ⛔ Until 2026-09-30 every authored redirect went as written, so a French visitor was sent to the
  * English page, and a relative target was left for the browser to resolve against the URL it had
  * asked for rather than the page. ⛔ Until 2026-10-01 the target was looked up only as a route of
  * the payload, so on a payload of French routes `/blog` named no page and the French visitor was
- * still sent to the English one.
+ * still sent to the English one. ⛔ Until 2026-12-22 the target as this locale shows it was looked
+ * up in the site's default locale, where a translated slug names no page. On a site whose home page
+ * owns the path below it, the home page then took any such path, and a redirect to `/b/x` sent a
+ * French visitor to `/fr/x-b/x`, which no page answers, where it goes as written.
  *
  * @returns {string}
  */
@@ -741,14 +745,7 @@ function authoredRedirectLocation(index, route, target, { activeLocale, defaultL
   const first = path.split('/')[1] || ''
   if (first && index.locales.includes(first)) return resolved
   const canonical = path === '/' ? '/' : path.replace(/\/$/, '')
-  if (!namesPage(index, canonical, activeLocale)) return resolved
-  return localeUrl(index, activeLocale, canonical, { activeLocale, defaultLocale }) + suffix
-}
-
-/** Whether a canonical route names a page of the payload: by that route, or by this locale's. */
-function namesPage(index, canonical, locale) {
-  const asCanonical = { activeLocale: index.siteDefaultLocale, defaultLocale: index.siteDefaultLocale }
-  return Boolean(
-    findPage(index, canonical, asCanonical) || findPage(index, translateRoute(index, canonical, locale), asCanonical),
-  )
+  const context = { activeLocale, defaultLocale }
+  if (!findPage(index, translateRoute(index, canonical, activeLocale), context)) return resolved
+  return localeUrl(index, activeLocale, canonical, context) + suffix
 }

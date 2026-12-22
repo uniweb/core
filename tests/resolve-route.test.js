@@ -604,6 +604,31 @@ describe('a page that says `subroutes: true` owns the path below it', () => {
     expect(resolveRoute(own, '/fr/conseil/members/42')).toMatchObject({ route: '/conseil/members/42', subroute: '/members/42' })
   })
 
+  it("⭐ an authored redirect goes in the visitor's language only where the lookup answers it there", () => {
+    // ⛔ Until 2026-12-22 the target as French shows it was looked up in the default locale, where
+    // `/x-b` names no page, so the home page's claim took `/x-b/x`, and a French visitor was sent to
+    // `/fr/x-b/x`, which no page answers.
+    const pages = [
+      page('/', { isIndex: true, subroutes: true }),
+      page('/b'),
+      page('/a', { redirect: '/b/x' }),
+      page('/c', { redirect: '/b' }),
+      page('/d', { redirect: '/elsewhere/x' }),
+    ]
+    const i18n = { routeTranslations: { fr: { '/b': '/x-b' } } }
+    const fr = content({ activeLocale: 'fr', i18n }, pages)
+    // `/b` answers `/fr/x-b` and owns nothing below it, so no page answers `/b/x`: as written.
+    expect(resolveRoute(fr, '/fr/x-b/x')).toMatchObject({ kind: 'notFound' })
+    expect(resolveRoute(fr, '/fr/a')).toMatchObject({ kind: 'redirect', status: 302, location: '/b/x', reason: 'authored' })
+    // A page, and a path the home page owns: their French addresses.
+    expect(resolveRoute(fr, '/fr/c')).toMatchObject({ kind: 'redirect', location: '/fr/x-b' })
+    expect(resolveRoute(fr, '/fr/d')).toMatchObject({ kind: 'redirect', location: '/fr/elsewhere/x' })
+    // CONTROL — with no page that owns the path below it, the same target goes as written too.
+    const plain = content({ activeLocale: 'fr', i18n }, pages.map((p) => (p.route === '/' ? page('/', { isIndex: true }) : p)))
+    expect(resolveRoute(plain, '/fr/a')).toMatchObject({ kind: 'redirect', location: '/b/x' })
+    expect(resolveRoute(plain, '/fr/c')).toMatchObject({ kind: 'redirect', location: '/fr/x-b' })
+  })
+
   it('the unprefixed locale asked for with its prefix is still the one 301, the rest kept', () => {
     expect(resolveRoute(site(), '/en/board/members/42')).toMatchObject({ kind: 'redirect', status: 301, location: '/board/members/42' })
   })
