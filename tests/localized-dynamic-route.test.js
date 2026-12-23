@@ -5,7 +5,8 @@
  * the file lane's keep the canonical ones and add the translation map; `getPage` accepts both shapes.
  * A static page of either shape was found. A parametric one was matched on the canonical route only,
  * so on a backend-served site `/es/noticias/x` showed the not-found page without asking for its
- * record (measured 2026-09-26).
+ * record (measured 2026-09-26). Whichever shape it came in, the page found has its own route
+ * (`page-route-every-lane.test.js`).
  */
 import { describe, it, expect } from 'vitest'
 import Website from '../src/website.js'
@@ -31,7 +32,8 @@ describe('a parametric page reached by its localized URL', () => {
     ])
     const page = w.getPage('/es/noticias/hola')
     expect(page).toBeTruthy()
-    expect(page.route).toBe('/noticias/hola')
+    expect(page.title).toBe('Artículo')
+    expect(page.route).toBe('/blog/hola')
   })
 
   it('CONTROL — in a payload whose routes are canonical, as the file lane builds them', () => {

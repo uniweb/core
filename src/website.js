@@ -61,6 +61,42 @@ function entryForLanguage(obj, lang) {
 }
 
 /**
+ * A payload's pages, each at its own route: the one its folder gives it, in every language. It is
+ * what a component compares with the route being read (`normalizeRoute`) and with the links an
+ * author wrote, and what a static build's payload holds.
+ *
+ * A host may publish a language's pages at the addresses that language shows (`/domaines` for
+ * `/practice`), naming each pair in `config.i18n.routeTranslations`. They get their own routes back
+ * here, before anything reads them, and every address is still written as the language shows it
+ * (`translateRoute`). ⛔ Until 2026-12-23 `page.route` was the address shown, on such a site alone: a
+ * menu marked no page as the one being read, and a docs page had no previous or next.
+ *
+ * Which of the two a payload holds is read from the pairs: a page at the address shown for it, with
+ * none at its own route, and no pair the other way around. A page's own route is what its address
+ * reads back to, so a parametric page's comes from what precedes its parameter, as the address of
+ * one of its records does: read off a pair for the whole pattern, it could differ from theirs, and
+ * the app would find no page where the host served one.
+ *
+ * @param {Array<Object>} pages
+ * @param {Object} config - the site config the pages came with
+ * @returns {Array<Object>} the same array when its pages are at their own routes already
+ */
+function pagesAtOwnRoutes(pages, config) {
+  const locale = config.activeLocale
+  const pairs = Object.entries(config.i18n?.routeTranslations?.[locale] || {})
+  const at = new Set(pages.map((page) => page.route))
+  const only = (here, there) => at.has(here) && !at.has(there)
+  if (!pairs.some(([own, shown]) => only(shown, own)) || pairs.some(([own, shown]) => only(own, shown))) return pages
+  const index = routeIndex({ config })
+  // `/:` set aside, so that no pair for a pattern is taken for it.
+  const own = (route) =>
+    typeof route === 'string'
+      ? reverseTranslateRouteIn(index, route.replaceAll('/:', '/\0'), locale).replaceAll('/\0', '/:')
+      : route
+  return pages.map((page) => ({ ...page, route: own(page.route), parent: own(page.parent) }))
+}
+
+/**
  * Website — orchestration root for a single site instance.
  *
  * Accepts the site content payload plus the primary foundation and any
@@ -161,13 +197,14 @@ export default class Website {
    */
   _applyContent(content) {
     const {
-      pages = [],
+      pages: carried = [],
       theme = {},
       config = {},
       layouts,
       notFound,
       assets = {},
     } = content || {}
+    const pages = pagesAtOwnRoutes(carried, config)
 
     this.name = config.name || ''
     this.description = config.description || ''
@@ -210,7 +247,7 @@ export default class Website {
       this._pageOfData.set(page, instance)
       return instance
     })
-    this._routeIndex = routeIndex(content)
+    this._routeIndex = routeIndex({ ...content, pages })
     this.buildPageHierarchy()
 
     this.activePage =

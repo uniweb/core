@@ -578,8 +578,10 @@ export default class Page {
         // build's own layout: `/{lang}/_pages/{route}.json` beside the site
         // (`build/src/prerender.js`). ⛔ This called that layout "legacy", for
         // sites that had not republished, until 2026-10-24.
-        const hashes = this.website.config?.pageHashes
-        const hashedUrl = hashes?.[lang]?.[this.route]
+        // The host names the page as its payload does: by the route this language shows, or by
+        // the page's own (`pagesAtOwnRoutes`, `./website.js`).
+        const addresses = this.website.config?.pageHashes?.[lang]
+        const hashedUrl = addresses?.[this.website.translateRoute(this.route)] ?? addresses?.[this.route]
 
         let url
         if (hashedUrl) {
