@@ -14,7 +14,7 @@ import { siteAddress, pageUrl } from './site-address.js'
 import { resolveDefaultLocale, localeLabel } from './locale-config.js'
 import { isDynamicRoute, matchDynamicRoute, recordTitle, recordImage, recordDescription, routeBinding, routeParamName, parentRouteOf } from './route-match.js'
 import { resolveFetchConfigs, pageRouteQuery, recordPages } from './fetch-config.js'
-import { declaredKeys } from './data-keys.js'
+import { declaredKeys, titleFor } from './data-keys.js'
 import { pageRecordConfig, planFor, runPlanSync } from './page-data.js'
 import { findLayoutEntry } from './layout-name.js'
 import { defaultSectionType } from './section-type.js'
@@ -744,9 +744,9 @@ export default class Website {
 
       if (currentItem) {
         // ⭐ The record names the page by the one rule its search result is named by
-        // too (`recordTitle`). ⛔ Until 2026-09-14 this read `title` alone, so a person
+        // too (`entityTitle`). ⛔ Until 2026-09-14 this read `title` alone, so a person
         // record kept the template's title — `:slug`.
-        const title = recordTitle(currentItem)
+        const title = this.entityTitle(currentItem, route.config?.query ?? route.key)
         if (title) pageData.title = title
         // ⭐ And described by its text: `description`, else `excerpt` (`recordDescription`).
         // ⛔ Until 2026-11-06 either was taken as it came, and a rich-text `description`
@@ -967,6 +967,20 @@ export default class Website {
    */
   declaredKeys(meta) {
     return declaredKeys(meta?.data, this._foundation?.default?.capabilities?.data)
+  }
+
+  /**
+   * ⭐ WHAT AN ENTITY IS CALLED — by the function its foundation has for its type (`titleFor`,
+   * `./data-keys.js`), which the build makes from the data schema's `title`; else by the names a title
+   * usually has (`recordTitle`). The page about it and a search result for it are both named here.
+   *
+   * @param {Object} record - its card, as a query answers it
+   * @param {string} query - the query it came from, which says its type
+   * @returns {string|undefined}
+   */
+  entityTitle(record, query) {
+    const named = titleFor(this.config?.queries?.[query]?.schema, [this._foundation, ...(this._extensions || [])])
+    return named?.(record) || recordTitle(record)
   }
 
   /**

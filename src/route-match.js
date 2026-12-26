@@ -292,6 +292,11 @@ export function recordHandle(record) {
  *
  *     title  →  name  →  its folder entry's label (`$label`)  →  the record's handle (`recordHandle`: `$name`)
  *
+ * ⭐ This reads the usual names, knowing nothing of the record's type. A type whose data schema says which
+ * fields make its title is named by a function of its foundation's, which comes first (`titleFor`,
+ * `./data-keys.js`; `Website#entityTitle`). `$title` is that function's answer, set on a record by what
+ * ran beside the foundation for a reader that has none: a search index, `llms.txt` (2026-12-26).
+ *
  * ⛔ Until then a page read `title` alone while the search index read `title || name`,
  * so a record with a `name` and no `title` — a person — titled its search result and
  * left its page carrying the template's own title, which on the site where this was
@@ -311,7 +316,7 @@ export function recordHandle(record) {
  */
 export function recordTitle(record) {
   if (!record || typeof record !== 'object') return undefined
-  for (const value of [record.title, record.name, record.$label, recordHandle(record)]) {
+  for (const value of [record.$title, record.title, record.name, record.$label, recordHandle(record)]) {
     if (typeof value === 'string' && value.trim() !== '') return value
     if (typeof value === 'number' && Number.isFinite(value)) return String(value)
   }

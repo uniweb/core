@@ -587,3 +587,35 @@ describe('a page nested inside a parametric page is titled by its record (ruled 
     expect(w.getPage('/team/nobody/cv').notFound).toBe(true)
   })
 })
+
+// ⭐ What an entity is called is its foundation's to say, for a type whose schema declares a `title`: the
+// foundation's build makes a function for each (`default.titles`), and core calls it (2026-12-26).
+describe('a page about an entity is named by its foundation', () => {
+  const people = (schema) => ({ config: { name: 'T', defaultLanguage: 'en', ...LIVE, queries: { people: { schema } } }, theme: {}, pages: [
+    { route: '/people', title: 'People', sections: [], fetch: { query: 'people', as: 'people' } },
+    { route: '/people/:uuid', isDynamic: true, paramName: 'uuid', title: 'Person', sections: [] },
+  ] })
+  const titles = (ref) => ({ default: { titles: { [ref]: (e) => [e.first_name, e.family_name].filter(Boolean).join(' ') } } })
+  const alice = { $uuid: 'u1', first_name: 'Alice', family_name: 'Tremblay' }
+  /** The title of the page about `record`, held as the list a site's page fetched. */
+  function titleWith({ foundation = null, extensions = [], schema = '@academic/profile', record = alice } = {}) {
+    const w = new Website({ content: people(schema), foundation, extensions })
+    const cfg = resolveFetchConfigs([{ query: 'people', as: 'people' }], { services: w.config.services, queries: w.config.queries, locale: 'en', defaultLocale: 'en' }).get('people')
+    w.dataStore.set(deriveCacheKey(cfg), { data: [record] })
+    return w.getPage('/people/u1').title
+  }
+
+  it('by the function for its type, the foundation\u2019s own types included', () => {
+    expect(titleWith({ foundation: titles('@academic/profile') })).toBe('Alice Tremblay')
+    // `@/member` in the foundation is `@acme/member` in a payload a backend serves
+    expect(titleWith({ foundation: titles('@/member'), schema: '@acme/member' })).toBe('Alice Tremblay')
+    expect(titleWith({ foundation: { default: {} }, extensions: [titles('@academic/profile')] })).toBe('Alice Tremblay')
+  })
+
+  it('CONTROL \u2014 else by the usual names, and by the page\u2019s own title where there are none', () => {
+    expect(titleWith()).toBe('Person')
+    expect(titleWith({ foundation: titles('@std/person') })).toBe('Person')
+    expect(titleWith({ foundation: titles('@academic/profile'), record: { $uuid: 'u1', name: 'A. T.' } })).toBe('A. T.')
+    expect(titleWith({ foundation: titles('@academic/profile'), record: { $uuid: 'u1' } })).toBe('Person')
+  })
+})

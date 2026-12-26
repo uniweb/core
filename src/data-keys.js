@@ -115,6 +115,24 @@ export function sameSchema(a, b) {
   return pa.scope === pb.scope || pa.scope === '' || pb.scope === ''
 }
 
+/**
+ * The function that names an entity of a type, from the first of `foundations` whose build made one:
+ * `default.titles`, by schema ref, for each data schema that says which of its fields make its title
+ * (`foundation/entity-titles.js`, @uniweb/build). Null when none has one, as for a foundation built
+ * before 2026-12-26: the entity is named by its fields' names then (`recordTitle`, `./route-match.js`).
+ *
+ * @param {string|null|undefined} type - the entity's schema ref
+ * @param {Array<Object|null|undefined>} foundations - loaded foundation modules, the site's own first
+ * @returns {((entity: Object) => string)|null}
+ */
+export function titleFor(type, foundations) {
+  for (const foundation of foundations) {
+    const titles = foundation?.default?.titles
+    for (const ref in titles) if (sameSchema(ref, type)) return titles[ref]
+  }
+  return null
+}
+
 /** `@scope/name` → `{ scope, name }`, `''` for a local `@/name`; null for anything else. */
 function parseRef(ref) {
   const m = /^@([^/]*)\/([^/]+)$/.exec(ref)
