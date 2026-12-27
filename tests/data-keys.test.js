@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { declaredKeys, sameSchema, fillDeclaredKeys, dataRefOf } from '../src/data-keys.js'
+import { declaredKeys, sameSchema, titleFor, fillDeclaredKeys, dataRefOf } from '../src/data-keys.js'
 
 describe('declaredKeys — what a section\'s component receives (ruled 2026-09-14)', () => {
   it('the component\'s keys in order, then its foundation\'s, each with its schema ref', () => {
@@ -73,6 +73,36 @@ describe('a `data:` key\'s two flags — single and whole', () => {
     const queries = { articles: { schema: '@std/article' } }
     const map = fillDeclaredKeys(declaredKeys({ post: { schema: '@std/article', single: true, whole: true } }), [{ query: 'articles', as: 'articles' }], { queries })
     expect([...map.keys()]).toEqual(['post'])
+  })
+})
+
+describe('titleFor — which function names an entity of a type', () => {
+  const foundation = (titles) => ({ default: { titles } })
+  const [own, academic, std] = ['own', 'academic', 'std'].map((name) => () => name)
+
+  // ⛔ In core 1.6.31 the first that matched won, and `@/…` sorts first: a foundation with a profile of its
+  // own beside the academic one named every academic profile by its own profile's fields.
+  it('⛔ the type as written comes before one of the same name', () => {
+    const both = [foundation({ '@/profile': own, '@academic/profile': academic })]
+    expect(titleFor('@academic/profile', both)).toBe(academic)
+    expect(titleFor('@/profile', both)).toBe(own)
+    // the foundation's own type, as a backend serves its queries
+    expect(titleFor('@acme/profile', both)).toBe(own)
+    // written in an extension, and of the same name in the foundation
+    expect(titleFor('@academic/profile', [foundation({ '@/profile': own }), foundation({ '@academic/profile': academic })])).toBe(academic)
+  })
+
+  it('a type held as saying nothing is named by no other', () => {
+    const held = [foundation({ '@/event': own, '@std/event': null })]
+    expect(titleFor('@std/event', held)).toBeNull()
+    expect(titleFor('@acme/event', held)).toBe(own)
+    expect(titleFor('@acme/event', [foundation({ '@/event': null, '@std/event': std })])).toBeNull()
+  })
+
+  it('CONTROL — none for a type nobody names, an untyped query, or a foundation with no titles', () => {
+    expect(titleFor('@std/person', [foundation({ '@academic/profile': academic })])).toBeNull()
+    expect(titleFor(undefined, [foundation({ '@/profile': own })])).toBeNull()
+    expect(titleFor('@/profile', [null, undefined, {}, foundation(undefined)])).toBeNull()
   })
 })
 

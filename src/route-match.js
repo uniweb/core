@@ -297,7 +297,7 @@ export function recordHandle(record) {
  * `./data-keys.js`; `Website#entityTitle`). `$title` is that function's answer, set on a record by what
  * ran beside the foundation for a reader that has none: a search index, `llms.txt` (2026-12-26).
  *
- * ⛔ Until then a page read `title` alone while the search index read `title || name`,
+ * ⛔ Until 2026-09-14 a page read `title` alone while the search index read `title || name`,
  * so a record with a `name` and no `title` — a person — titled its search result and
  * left its page carrying the template's own title, which on the site where this was
  * measured was the route token itself: `:slug` (2026-09-14).

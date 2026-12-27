@@ -605,17 +605,27 @@ describe('a page about an entity is named by its foundation', () => {
     return w.getPage('/people/u1').title
   }
 
-  it('by the function for its type, the foundation\u2019s own types included', () => {
+  it('by the function for its type, the foundation’s own types included', () => {
     expect(titleWith({ foundation: titles('@academic/profile') })).toBe('Alice Tremblay')
     // `@/member` in the foundation is `@acme/member` in a payload a backend serves
     expect(titleWith({ foundation: titles('@/member'), schema: '@acme/member' })).toBe('Alice Tremblay')
     expect(titleWith({ foundation: { default: {} }, extensions: [titles('@academic/profile')] })).toBe('Alice Tremblay')
   })
 
-  it('CONTROL \u2014 else by the usual names, and by the page\u2019s own title where there are none', () => {
+  it('CONTROL — else by the usual names, and by the page’s own title where there are none', () => {
     expect(titleWith()).toBe('Person')
     expect(titleWith({ foundation: titles('@std/person') })).toBe('Person')
     expect(titleWith({ foundation: titles('@academic/profile'), record: { $uuid: 'u1', name: 'A. T.' } })).toBe('A. T.')
     expect(titleWith({ foundation: titles('@academic/profile'), record: { $uuid: 'u1' } })).toBe('Person')
+  })
+
+  // What a search result asks (kit's client): what the type says, never a guess by a field's name, which
+  // would take the place of a title the search gave.
+  it('⛔ says nothing for a type that says nothing', () => {
+    const w = new Website({ content: people('@academic/profile'), foundation: titles('@academic/profile') })
+    expect(w.entityTitle(alice, 'people')).toBe('Alice Tremblay')
+    expect(w.entityTitle({ name: 'setup.md', title: 'Setup' }, 'people')).toBeUndefined()
+    expect(w.entityTitle({ name: 'setup.md' }, 'docs')).toBeUndefined()
+    expect(w.entityTitle(null, 'people')).toBeUndefined()
   })
 })

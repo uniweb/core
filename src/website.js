@@ -746,7 +746,7 @@ export default class Website {
         // ⭐ The record names the page by the one rule its search result is named by
         // too (`entityTitle`). ⛔ Until 2026-09-14 this read `title` alone, so a person
         // record kept the template's title — `:slug`.
-        const title = this.entityTitle(currentItem, route.config?.query ?? route.key)
+        const title = this.entityTitle(currentItem, route.config?.query ?? route.key) || recordTitle(currentItem)
         if (title) pageData.title = title
         // ⭐ And described by its text: `description`, else `excerpt` (`recordDescription`).
         // ⛔ Until 2026-11-06 either was taken as it came, and a rich-text `description`
@@ -970,9 +970,10 @@ export default class Website {
   }
 
   /**
-   * ⭐ WHAT AN ENTITY IS CALLED — by the function its foundation has for its type (`titleFor`,
-   * `./data-keys.js`), which the build makes from the data schema's `title`; else by the names a title
-   * usually has (`recordTitle`). The page about it and a search result for it are both named here.
+   * ⭐ WHAT ITS TYPE CALLS AN ENTITY — by the function its foundation has for the type (`titleFor`,
+   * `./data-keys.js`), which the build makes from the data schema's `title`. The page about it and a
+   * search result for it are both named here first. Nothing when the type says nothing: the page then
+   * goes by the names a title usually has (`recordTitle`), and a result keeps the title it came with.
    *
    * @param {Object} record - its card, as a query answers it
    * @param {string} query - the query it came from, which says its type
@@ -980,7 +981,7 @@ export default class Website {
    */
   entityTitle(record, query) {
     const named = titleFor(this.config?.queries?.[query]?.schema, [this._foundation, ...(this._extensions || [])])
-    return named?.(record) || recordTitle(record)
+    return (record && named?.(record)) || undefined
   }
 
   /**
