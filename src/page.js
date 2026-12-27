@@ -233,6 +233,8 @@ export default class Page {
         title: this.seo.ogTitle || (this.isIndex && site.ogTitle) || resolvedTitle || site.ogTitle,
         description: this.seo.ogDescription || own || site.ogDescription || home,
         image: image ? absoluteUrl(address, image) || image : null,
+        // A picture a wide frame would cut, so a preview shows it small, beside the text.
+        thumbnail: this.seo.thumbnail,
         url: canonical,
         siteName: website?.name || null,
       },

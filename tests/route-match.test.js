@@ -12,7 +12,7 @@
  * a caller can rely on. A host matching identically depends on all of it.
  */
 
-import { recordHandle, routeFieldOf, recordKeyValues, recordTitle, recordDescription, routeParamValue, routeParamValues, matchesRouteParam, recordRouteBase,
+import { recordHandle, routeFieldOf, recordKeyValues, recordTitle, recordDescription, recordMarks, routeParamValue, routeParamValues, matchesRouteParam, recordRouteBase,
   matchDynamicRoute,
   findPageForRoute,
   routePatternToRegex,
@@ -439,6 +439,14 @@ describe('the placement handle — `$name`, and nothing else', () => {
     expect(recordDescription({ description: 42 })).toBeUndefined()
     expect(recordDescription({})).toBeUndefined()
     expect(recordDescription(null)).toBeUndefined()
+  })
+
+  it('recordMarks — what its type says, for a reader with no foundation, read before the usual names', () => {
+    const marked = { $name: 'ada', name: 'A.', excerpt: 'From the excerpt', ...recordMarks({ title: 'Ada Lovelace', description: 'Engines', image: '/a.jpg' }) }
+    expect(marked).toEqual({ $name: 'ada', name: 'A.', excerpt: 'From the excerpt', $title: 'Ada Lovelace', $description: 'Engines' })
+    expect([recordTitle(marked), recordDescription(marked)]).toEqual(['Ada Lovelace', 'Engines'])
+    // A part it says nothing of is left to them
+    for (const nothing of [null, undefined, {}, { title: '', description: undefined }]) expect(recordMarks(nothing)).toEqual({})
   })
 
   it('recordTitle skips what is not text, and what is blank', () => {

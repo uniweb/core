@@ -9,13 +9,15 @@
  * (`defaultLanguage`, etc.). `changefreq`/`priority` are sitemap hints — only
  * meaningful per-page, but carried uniformly so the shape never drifts.
  * `twitterHandle` names the site's account (`twitter:site`, e.g. `@acme`).
+ * `thumbnail` says the image is one a wide frame would cut. Nobody writes it: it comes with the picture of
+ * the record a page is about (`applyRecordHead`, `./route-match.js`).
  * `publisher` says who the site is for, for its structured data (`@uniweb/runtime`'s
  * `structured-data.js`): a schema.org `type` (`Organization` when left out), a `name`, a `logo`,
  * the `profiles` its `sameAs` lists, and the organizations it belongs to (`memberOf`), by which a
  * network finds its members — a site's own, read at the site level (2026-11-28).
  *
  * @param {Object} [raw] - raw `seo:` block from site.yml / page.yml
- * @returns {{ noindex: boolean, image: string|null, ogTitle: string|null,
+ * @returns {{ noindex: boolean, image: string|null, thumbnail: boolean, ogTitle: string|null,
  *   ogDescription: string|null, canonical: string|null, changefreq: string|null,
  *   priority: (string|number)|null, twitterHandle: string|null }}
  */
@@ -24,6 +26,7 @@ export function normalizeSeo(raw) {
   return {
     noindex: seo.noindex || false,
     image: seo.image || null,
+    thumbnail: seo.thumbnail || false,
     ogTitle: seo.ogTitle || null,
     ogDescription: seo.ogDescription || null,
     canonical: seo.canonical || null,

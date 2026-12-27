@@ -12,9 +12,9 @@ import ObservableState from './observable-state.js'
 import { normalizeSeo } from './seo.js'
 import { siteAddress, pageUrl } from './site-address.js'
 import { resolveDefaultLocale, localeLabel } from './locale-config.js'
-import { isDynamicRoute, matchDynamicRoute, recordTitle, recordImage, recordDescription, routeBinding, routeParamName, parentRouteOf } from './route-match.js'
+import { isDynamicRoute, matchDynamicRoute, applyRecordHead, routeBinding, routeParamName, parentRouteOf } from './route-match.js'
 import { resolveFetchConfigs, pageRouteQuery, recordPages } from './fetch-config.js'
-import { declaredKeys, titleFor } from './data-keys.js'
+import { declaredKeys, previewFor } from './data-keys.js'
 import { pageRecordConfig, planFor, runPlanSync } from './page-data.js'
 import { findLayoutEntry } from './layout-name.js'
 import { defaultSectionType } from './section-type.js'
@@ -743,21 +743,10 @@ export default class Website {
       }
 
       if (currentItem) {
-        // ⭐ The record names the page by the one rule its search result is named by
-        // too (`entityTitle`). ⛔ Until 2026-09-14 this read `title` alone, so a person
-        // record kept the template's title — `:slug`.
-        const title = this.entityTitle(currentItem, route.config?.query ?? route.key) || recordTitle(currentItem)
-        if (title) pageData.title = title
-        // ⭐ And described by its text: `description`, else `excerpt` (`recordDescription`).
-        // ⛔ Until 2026-11-06 either was taken as it came, and a rich-text `description`
-        // described the page as `[object Object]`.
-        const description = recordDescription(currentItem)
-        if (description) pageData.description = description
-        // ⭐ And by its picture: a link to the page shows the record's image (`recordImage`).
-        // ⛔ Until 2026-10-05 it showed the page's or the site's `seo.image`, the same for
-        // every record.
-        const image = recordImage(currentItem)
-        if (image) pageData.seo = { ...(pageData.seo || {}), image }
+        // ⭐ The record gives the page its title, its description and its shared picture, by its type,
+        // else by its fields' names, as it does its search result. ⛔ Until 2026-09-14 this read `title`
+        // alone, so a person record kept the template's title, `:slug`.
+        applyRecordHead(pageData, currentItem, this.entityPreview(currentItem, route.config?.query ?? route.key))
       } else if (answered) {
         // The cache answered and the record is not there: the set is loaded and this ID is
         // not in it, or the record question answered `[]` — definitive not found.
@@ -970,18 +959,19 @@ export default class Website {
   }
 
   /**
-   * ⭐ WHAT ITS TYPE CALLS AN ENTITY — by the function its foundation has for the type (`titleFor`,
-   * `./data-keys.js`), which the build makes from the data schema's `title`. The page about it and a
-   * search result for it are both named here first. Nothing when the type says nothing: the page then
-   * goes by the names a title usually has (`recordTitle`), and a result keeps the title it came with.
+   * ⭐ WHAT STANDS FOR AN ENTITY WHERE NOTHING DRAWS IT, AS ITS TYPE SAYS — its title, a line about it, a
+   * picture — by the function its foundation has for the type (`previewFor`, `./data-keys.js`), which the
+   * build makes from the data schema's `preview`. The page about it and a search result for it both ask
+   * here first. Null when the type says nothing: the page then goes by the names such fields usually have
+   * (`applyRecordHead`), and a result keeps the title it came with.
    *
    * @param {Object} record - its card, as a query answers it
    * @param {string} query - the query it came from, which says its type
-   * @returns {string|undefined}
+   * @returns {{ title?: string, description?: string, image?: string, thumbnail?: string }|null}
    */
-  entityTitle(record, query) {
-    const named = titleFor(this.config?.queries?.[query]?.schema, [this._foundation, ...(this._extensions || [])])
-    return (record && named?.(record)) || undefined
+  entityPreview(record, query) {
+    const preview = previewFor(this.config?.queries?.[query]?.schema, [this._foundation, ...(this._extensions || [])])
+    return (record && preview?.(record)) || null
   }
 
   /**

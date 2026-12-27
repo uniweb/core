@@ -24,6 +24,7 @@ describe('normalizeSeo', () => {
     expect(normalizeSeo(undefined)).toEqual({
       noindex: false,
       image: null,
+      thumbnail: false,
       ogTitle: null,
       ogDescription: null,
       canonical: null,

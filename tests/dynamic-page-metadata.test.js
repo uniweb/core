@@ -259,10 +259,19 @@ describe('a link to the record\'s page shows the record\'s image — `recordImag
     expect(shared(w, 'bare')).toBe('/og/site.png')
   })
 
-  it('a value that is not text is not an image — the next one is shared', () => {
+  // ⛔ Until 2026-12-27 a picture held with its file's details was passed over, and the site's was shared.
+  it('⛔ a picture held as its file’s details is shared by its address', () => {
     const w = imageSite({ siteSeo: { image: '/og/site.png' } })
-    w.dataStore.set(recordKey(w, 'hello'), { data: [{ $name: 'hello', title: 'Hello', image: { url: '/img/x.jpg' } }] })
-    expect(shared(w, 'hello')).toBe('/og/site.png')
+    w.dataStore.set(recordKey(w, 'hello'), { data: [{ $name: 'hello', title: 'Hello', image: { id: 'a1', url: '/img/x.jpg', mime: 'image/jpeg', size: 9 } }] })
+    expect(shared(w, 'hello')).toBe('/img/x.jpg')
+  })
+
+  it('a value that is no address is not an image — the next one is shared', () => {
+    const w = imageSite({ siteSeo: { image: '/og/site.png' } })
+    for (const [slug, image] of [['map', { en: '/img/x.jpg' }], ['list', ['/img/x.jpg']], ['blank', { url: '' }], ['number', 7]]) {
+      w.dataStore.set(recordKey(w, slug), { data: [{ $name: slug, title: 'Hello', image }] })
+      expect(shared(w, slug), slug).toBe('/og/site.png')
+    }
   })
 })
 
@@ -588,44 +597,75 @@ describe('a page nested inside a parametric page is titled by its record (ruled 
   })
 })
 
-// ⭐ What an entity is called is its foundation's to say, for a type whose schema declares a `title`: the
-// foundation's build makes a function for each (`default.titles`), and core calls it (2026-12-26).
-describe('a page about an entity is named by its foundation', () => {
-  const people = (schema) => ({ config: { name: 'T', defaultLanguage: 'en', ...LIVE, queries: { people: { schema } } }, theme: {}, pages: [
+// ⭐ What stands for an entity is its foundation's to say, for a type whose schema declares a `preview`: the
+// foundation's build makes a function for each (`default.previews`), and core calls it (2026-12-26).
+describe('a page about an entity is shown as its foundation says', () => {
+  const people = (schema, more = {}) => ({ config: { name: 'T', defaultLanguage: 'en', ...LIVE, seo: { image: '/og/site.png', ogDescription: 'A site' }, queries: { people: { schema } } }, theme: {}, pages: [
     { route: '/people', title: 'People', sections: [], fetch: { query: 'people', as: 'people' } },
-    { route: '/people/:uuid', isDynamic: true, paramName: 'uuid', title: 'Person', sections: [] },
+    { route: '/people/:uuid', isDynamic: true, paramName: 'uuid', title: 'Person', sections: [], ...more },
   ] })
-  const titles = (ref) => ({ default: { titles: { [ref]: (e) => [e.first_name, e.family_name].filter(Boolean).join(' ') } } })
+  const says = (ref, preview) => ({ default: { previews: { [ref]: preview } } })
+  const named = (e) => ({ title: [e.first_name, e.family_name].filter(Boolean).join(' ') })
   const alice = { $uuid: 'u1', first_name: 'Alice', family_name: 'Tremblay' }
-  /** The title of the page about `record`, held as the list a site's page fetched. */
-  function titleWith({ foundation = null, extensions = [], schema = '@academic/profile', record = alice } = {}) {
-    const w = new Website({ content: people(schema), foundation, extensions })
+  /** The page about `record`, held as the list a site's page fetched. */
+  function pageWith({ foundation = null, extensions = [], schema = '@academic/profile', record = alice, page } = {}) {
+    const w = new Website({ content: people(schema, page), foundation, extensions })
     const cfg = resolveFetchConfigs([{ query: 'people', as: 'people' }], { services: w.config.services, queries: w.config.queries, locale: 'en', defaultLocale: 'en' }).get('people')
     w.dataStore.set(deriveCacheKey(cfg), { data: [record] })
-    return w.getPage('/people/u1').title
+    return w.getPage('/people/u1')
+  }
+  const titleWith = (options) => pageWith(options).title
+  /** What a link to it shows: its line, its picture, and whether a wide frame would cut the picture. */
+  function sharedWith(options) {
+    const { og } = pageWith(options).getHeadMeta()
+    return [og.description, og.image, og.thumbnail]
   }
 
   it('by the function for its type, the foundation’s own types included', () => {
-    expect(titleWith({ foundation: titles('@academic/profile') })).toBe('Alice Tremblay')
+    expect(titleWith({ foundation: says('@academic/profile', named) })).toBe('Alice Tremblay')
     // `@/member` in the foundation is `@acme/member` in a payload a backend serves
-    expect(titleWith({ foundation: titles('@/member'), schema: '@acme/member' })).toBe('Alice Tremblay')
-    expect(titleWith({ foundation: { default: {} }, extensions: [titles('@academic/profile')] })).toBe('Alice Tremblay')
+    expect(titleWith({ foundation: says('@/member', named), schema: '@acme/member' })).toBe('Alice Tremblay')
+    expect(titleWith({ foundation: { default: {} }, extensions: [says('@academic/profile', named)] })).toBe('Alice Tremblay')
   })
 
   it('CONTROL — else by the usual names, and by the page’s own title where there are none', () => {
     expect(titleWith()).toBe('Person')
-    expect(titleWith({ foundation: titles('@std/person') })).toBe('Person')
-    expect(titleWith({ foundation: titles('@academic/profile'), record: { $uuid: 'u1', name: 'A. T.' } })).toBe('A. T.')
-    expect(titleWith({ foundation: titles('@academic/profile'), record: { $uuid: 'u1' } })).toBe('Person')
+    expect(titleWith({ foundation: says('@std/person', named) })).toBe('Person')
+    expect(titleWith({ foundation: says('@academic/profile', named), record: { $uuid: 'u1', name: 'A. T.' } })).toBe('A. T.')
+    expect(titleWith({ foundation: says('@academic/profile', named), record: { $uuid: 'u1' } })).toBe('Person')
+  })
+
+  it('⭐ a link to it shows the line and the picture the type says, a portrait small', () => {
+    const foundation = says('@academic/profile', (e) => ({ ...named(e), description: e.short_bio, thumbnail: e.photo }))
+    const record = { ...alice, short_bio: 'Rivers and what they carry', photo: '/img/alice.jpg' }
+    expect(sharedWith({ foundation, record })).toEqual(['Rivers and what they carry', '/img/alice.jpg', true])
+    // The page's own come second, and the site's last
+    const page = { description: 'Our people', seo: { image: '/og/people.png' } }
+    expect(sharedWith({ foundation, record, page })).toEqual(['Rivers and what they carry', '/img/alice.jpg', true])
+    expect(sharedWith({ foundation, page })).toEqual(['Our people', '/og/people.png', false])
+    expect(sharedWith({ foundation })).toEqual(['A site', '/og/site.png', false])
+  })
+
+  it('a wide picture before a small one, and before a field called `image`, which fills in for both', () => {
+    const foundation = says('@academic/profile', (e) => ({ image: e.cover, thumbnail: e.photo }))
+    const shown = (record) => sharedWith({ foundation, record: { ...alice, ...record } }).slice(1)
+    expect(shown({ cover: '/c.jpg', photo: '/p.jpg', image: '/i.jpg' })).toEqual(['/c.jpg', false])
+    expect(shown({ photo: '/p.jpg', image: '/i.jpg' })).toEqual(['/p.jpg', true])
+    expect(shown({ image: '/i.jpg' })).toEqual(['/i.jpg', false])
+  })
+
+  it('a part the type leaves out, or that is empty, goes by the usual names', () => {
+    const foundation = says('@academic/profile', (e) => ({ ...named(e), description: e.short_bio }))
+    expect(sharedWith({ foundation, record: { ...alice, excerpt: 'In short.', image: '/i.jpg' } })).toEqual(['In short.', '/i.jpg', false])
   })
 
   // What a search result asks (kit's client): what the type says, never a guess by a field's name, which
   // would take the place of a title the search gave.
   it('⛔ says nothing for a type that says nothing', () => {
-    const w = new Website({ content: people('@academic/profile'), foundation: titles('@academic/profile') })
-    expect(w.entityTitle(alice, 'people')).toBe('Alice Tremblay')
-    expect(w.entityTitle({ name: 'setup.md', title: 'Setup' }, 'people')).toBeUndefined()
-    expect(w.entityTitle({ name: 'setup.md' }, 'docs')).toBeUndefined()
-    expect(w.entityTitle(null, 'people')).toBeUndefined()
+    const w = new Website({ content: people('@academic/profile'), foundation: says('@academic/profile', named) })
+    expect(w.entityPreview(alice, 'people')).toEqual({ title: 'Alice Tremblay' })
+    expect(w.entityPreview({ name: 'setup.md', title: 'Setup' }, 'people').title).toBe('')
+    expect(w.entityPreview({ name: 'setup.md' }, 'docs')).toBeNull()
+    expect(w.entityPreview(null, 'people')).toBeNull()
   })
 })

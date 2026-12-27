@@ -293,9 +293,9 @@ export function recordHandle(record) {
  *     title  →  name  →  its folder entry's label (`$label`)  →  the record's handle (`recordHandle`: `$name`)
  *
  * ⭐ This reads the usual names, knowing nothing of the record's type. A type whose data schema says which
- * fields make its title is named by a function of its foundation's, which comes first (`titleFor`,
- * `./data-keys.js`; `Website#entityTitle`). `$title` is that function's answer, set on a record by what
- * ran beside the foundation for a reader that has none: a search index, `llms.txt` (2026-12-26).
+ * fields make its title is named by a function of its foundation's, which comes first (`previewFor`,
+ * `./data-keys.js`). `$title` is that function's answer, set on a record by what ran beside the
+ * foundation for a reader that has none: a search index, `llms.txt` (`recordMarks`, 2026-12-26).
  *
  * ⛔ Until 2026-09-14 a page read `title` alone while the search index read `title || name`,
  * so a record with a `name` and no `title` — a person — titled its search result and
@@ -332,15 +332,16 @@ export function recordTitle(record) {
  * place of the page's own `seo.image`, which then serves a record that has none. A site's
  * `seo.image` comes last (`Page.getHeadMeta`).
  *
- * Only a non-empty string is an image: a localized map or an object is structure this
- * rule cannot write into a meta tag.
+ * A picture is held as its address, or as a file's details, `{ url, mime, size }`. ⛔ Until 2026-12-27
+ * the second was passed over, so a page whose picture was uploaded where its details are kept was
+ * shared with the site's. Anything else, such as a localized map, is no address to write in a meta tag.
  *
  * @param {Object} record
  * @returns {string|undefined}
  */
 export function recordImage(record) {
-  if (!record || typeof record !== 'object') return undefined
-  const image = record.image
+  const held = record?.image
+  const image = held?.url ?? held?.src ?? held
   return typeof image === 'string' && image.trim() !== '' ? image : undefined
 }
 
@@ -352,6 +353,8 @@ export function recordImage(record) {
  * static build's page expansion, and the record search index (`@uniweb/projections`).
  *
  *     description  →  excerpt
+ *
+ * `$description` comes first, as `$title` does in `recordTitle`: what the record's type says of it.
  *
  * Only a non-empty string describes a record. A rich-text field named `description` is a
  * document, which this rule cannot write into a meta tag, so it is passed over for `excerpt`.
@@ -365,10 +368,50 @@ export function recordImage(record) {
  */
 export function recordDescription(record) {
   if (!record || typeof record !== 'object') return undefined
-  for (const value of [record.description, record.excerpt]) {
+  for (const value of [record.$description, record.description, record.excerpt]) {
     if (typeof value === 'string' && value.trim() !== '') return value
   }
   return undefined
+}
+
+/**
+ * ⭐ THE HEAD OF A PAGE ABOUT ONE RECORD — what the page is called, the line it is described by and the
+ * picture a link to it shows — written on the page's data. ONE RULE for both that make such a page: the
+ * browser and a host (`Website._createDynamicPage`), and a static build (`expandDynamicPages`).
+ *
+ * The record's type speaks first (`preview`, what the foundation's function for it answers: `previewFor`,
+ * `./data-keys.js`). A part it leaves empty goes by the usual names (`recordTitle`, `recordDescription`,
+ * `recordImage`), and one those leave empty too stays the page's own.
+ *
+ * `seo.thumbnail` marks a picture that a wide frame would cut, so a link preview shows it small, beside
+ * the text (`twitter:card`, `Page#getHeadMeta`).
+ *
+ * @param {Object} page - the page's data, changed in place
+ * @param {Object} record
+ * @param {{ title?: string, description?: string, image?: string, thumbnail?: string }|null} [preview]
+ */
+export function applyRecordHead(page, record, preview) {
+  const title = preview?.title || recordTitle(record)
+  const description = preview?.description || recordDescription(record)
+  const wide = preview?.image
+  const small = !wide && preview?.thumbnail
+  const image = wide || small || recordImage(record)
+  if (title) page.title = title
+  if (description) page.description = description
+  // `undefined`, so that a page of a static site's payload carries the mark only where it says something.
+  if (image) page.seo = { ...page.seo, image, thumbnail: small ? true : undefined }
+}
+
+/**
+ * What a record leaves with for a reader that runs with no foundation, such as a search index or
+ * `llms.txt`: its title and its line as its type says them, for `recordTitle` and `recordDescription`
+ * to read first. A part the type says nothing of is left out.
+ *
+ * @param {{ title?: string, description?: string }|null|undefined} preview
+ * @returns {{ $title?: string, $description?: string }}
+ */
+export function recordMarks(preview) {
+  return { ...(preview?.title && { $title: preview.title }), ...(preview?.description && { $description: preview.description }) }
 }
 
 /**
