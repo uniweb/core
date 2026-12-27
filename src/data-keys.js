@@ -118,9 +118,9 @@ export function sameSchema(a, b) {
 /**
  * The function that previews an entity of a type — `{ title, description, image, thumbnail }`, what stands
  * for it where nothing draws it — from the `foundations` whose build made one: `default.previews`, by
- * schema ref, for each data schema that says which of its fields those are (`preview`,
- * `foundation/entity-previews.js`, @uniweb/build). Null when none has one: the entity then goes by its
- * fields' names (`applyRecordHead`, `./route-match.js`).
+ * schema ref, for each data schema that says which of its fields those are (`preview`), or that has a
+ * longer text to take a line from (`foundation/entity-previews.js`, @uniweb/build). Null when none has one:
+ * the entity then goes by its fields' names (`applyRecordHead`, `./route-match.js`).
  *
  * ⭐ The ref as written first, in any of them, else the first of the same name (`sameSchema`): a
  * foundation's `@/profile` also matches `@academic/profile`, whose own function is the right one. A type

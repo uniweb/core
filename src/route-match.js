@@ -380,8 +380,10 @@ export function recordDescription(record) {
  * browser and a host (`Website._createDynamicPage`), and a static build (`expandDynamicPages`).
  *
  * The record's type speaks first (`preview`, what the foundation's function for it answers: `previewFor`,
- * `./data-keys.js`). A part it leaves empty goes by the usual names (`recordTitle`, `recordDescription`,
- * `recordImage`), and one those leave empty too stays the page's own.
+ * `./data-keys.js`). A title or a picture it leaves empty goes by the usual names (`recordTitle`,
+ * `recordImage`). Its line is the function's alone, since that has read those names too: it knows which of
+ * them holds Markdown, and `recordDescription`, for a type with no function, takes any as it is. A part left
+ * empty stays the page's own.
  *
  * `seo.narrowImage` marks a picture that a wide frame would cut, so a link preview shows it small, beside
  * the text (`twitter:card`, `Page#getHeadMeta`).
@@ -392,7 +394,7 @@ export function recordDescription(record) {
  */
 export function applyRecordHead(page, record, preview) {
   const title = preview?.title || recordTitle(record)
-  const description = preview?.description || recordDescription(record)
+  const description = preview ? preview.description : recordDescription(record)
   const wide = preview?.image
   const small = !wide && preview?.thumbnail
   const image = wide || small || recordImage(record)

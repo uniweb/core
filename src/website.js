@@ -961,9 +961,12 @@ export default class Website {
   /**
    * ⭐ WHAT STANDS FOR AN ENTITY WHERE NOTHING DRAWS IT, AS ITS TYPE SAYS — its title, a line about it, a
    * picture — by the function its foundation has for the type (`previewFor`, `./data-keys.js`), which the
-   * build makes from the data schema's `preview`. The page about it and a search result for it both ask
-   * here first. Null when the type says nothing: the page then goes by the names such fields usually have
+   * build makes from the data schema. The page about it and a search result for it both ask here first.
+   * Null when the type says nothing: the page then goes by the names such fields usually have
    * (`applyRecordHead`), and a result keeps the title it came with.
+   *
+   * ⭐ Read from the record whole where it is held, as it is once a section of the page has asked for it:
+   * an article with no excerpt is described by the first words of its text, which its card doesn't have.
    *
    * @param {Object} record - its card, as a query answers it
    * @param {string} query - the query it came from, which says its type
@@ -971,7 +974,7 @@ export default class Website {
    */
   entityPreview(record, query) {
     const preview = previewFor(this.config?.queries?.[query]?.schema, [this._foundation, ...(this._extensions || [])])
-    return (record && preview?.(record)) || null
+    return (record && preview?.(this.fetcher?.peekRecord?.(record.$uuid)?.record ?? record)) || null
   }
 
   /**

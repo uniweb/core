@@ -659,9 +659,26 @@ describe('a page about an entity is shown as its foundation says', () => {
     expect(sharedWith({ page: { seo: { thumbnail: '/img/me.jpg' } } })).toEqual(['A site', '/og/site.png', false])
   })
 
-  it('a part the type leaves out, or that is empty, goes by the usual names', () => {
+  it('a picture the type says nothing of goes by the usual name, and its line is what it says alone', () => {
     const foundation = says('@academic/profile', (e) => ({ ...named(e), description: e.short_bio }))
-    expect(sharedWith({ foundation, record: { ...alice, excerpt: 'In short.', image: '/i.jpg' } })).toEqual(['In short.', '/i.jpg', false])
+    const record = { ...alice, description: '- A list\n- in **Markdown**', image: '/i.jpg' }
+    expect(sharedWith({ foundation, record })).toEqual(['A site', '/i.jpg', false])
+    // CONTROL — with no function for its type, by the usual names, as they are
+    expect(sharedWith({ record: { ...alice, excerpt: 'In short.', image: '/i.jpg' } })).toEqual(['In short.', '/i.jpg', false])
+  })
+
+  // ⛔ A synced site derives no excerpt, so the page about an article with none had the site's own line,
+  // while the page held the article whole to show its text.
+  it('⛔ from the record whole, once a section of the page has asked for it', () => {
+    const w = new Website({ content: people('@std/article'), foundation: says('@std/article', (e) => ({ description: e.excerpt || e.body?.content })) })
+    const cfg = resolveFetchConfigs([{ query: 'people', as: 'people' }], { services: w.config.services, queries: w.config.queries, locale: 'en', defaultLocale: 'en' }).get('people')
+    const card = { $uuid: 'u1', title: 'The mill' }
+    w.dataStore.set(deriveCacheKey(cfg), { data: [card], meta: { whole: false } })
+    expect(w.entityPreview(card, 'people')).toEqual({ description: undefined })
+    w.dataStore.set('its own answer', { data: [{ $uuid: 'u1', brief: { title: 'The mill' }, body: { content: 'It runs on river water.' } }], meta: { whole: true } })
+    expect(w.entityPreview(card, 'people')).toEqual({ description: 'It runs on river water.' })
+    const page = w.getPage('/people/u1')
+    expect([page.title, page.getHeadMeta().og.description]).toEqual(['The mill', 'It runs on river water.'])
   })
 
   // What a search result asks (kit's client): what the type says, never a guess by a field's name, which
