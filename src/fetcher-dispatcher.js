@@ -226,12 +226,12 @@ export default class FetcherDispatcher {
   }
 
   /**
-   * The record held under an identity, if any, with its depth — the entity
+   * The record held under an identity, if any, with whether it is whole — the entity
    * store asks this before fetching a detail record, so a record already held
    * in full is delivered rather than fetched again (R1).
    *
    * @param {string} id - a `$uuid`
-   * @returns {{ depth: 'brief'|'full', record: Object } | null}
+   * @returns {{ whole: boolean, record: Object } | null}
    */
   peekRecord(id) {
     return this._dataStore.getRecord(id)
