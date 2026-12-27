@@ -383,7 +383,7 @@ export function recordDescription(record) {
  * `./data-keys.js`). A part it leaves empty goes by the usual names (`recordTitle`, `recordDescription`,
  * `recordImage`), and one those leave empty too stays the page's own.
  *
- * `seo.thumbnail` marks a picture that a wide frame would cut, so a link preview shows it small, beside
+ * `seo.narrowImage` marks a picture that a wide frame would cut, so a link preview shows it small, beside
  * the text (`twitter:card`, `Page#getHeadMeta`).
  *
  * @param {Object} page - the page's data, changed in place
@@ -399,7 +399,7 @@ export function applyRecordHead(page, record, preview) {
   if (title) page.title = title
   if (description) page.description = description
   // `undefined`, so that a page of a static site's payload carries the mark only where it says something.
-  if (image) page.seo = { ...page.seo, image, thumbnail: small ? true : undefined }
+  if (image) page.seo = { ...page.seo, image, narrowImage: small ? true : undefined }
 }
 
 /**

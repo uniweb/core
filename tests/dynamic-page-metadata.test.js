@@ -618,7 +618,7 @@ describe('a page about an entity is shown as its foundation says', () => {
   /** What a link to it shows: its line, its picture, and whether a wide frame would cut the picture. */
   function sharedWith(options) {
     const { og } = pageWith(options).getHeadMeta()
-    return [og.description, og.image, og.thumbnail]
+    return [og.description, og.image, og.narrowImage]
   }
 
   it('by the function for its type, the foundation’s own types included', () => {
@@ -652,6 +652,11 @@ describe('a page about an entity is shown as its foundation says', () => {
     expect(shown({ cover: '/c.jpg', photo: '/p.jpg', image: '/i.jpg' })).toEqual(['/c.jpg', false])
     expect(shown({ photo: '/p.jpg', image: '/i.jpg' })).toEqual(['/p.jpg', true])
     expect(shown({ image: '/i.jpg' })).toEqual(['/i.jpg', false])
+  })
+
+  // A page's `seo:` may reach here as its author wrote it, and `thumbnail` is a word they may try.
+  it('⛔ a `thumbnail` written in a page’s own `seo:` changes nothing', () => {
+    expect(sharedWith({ page: { seo: { thumbnail: '/img/me.jpg' } } })).toEqual(['A site', '/og/site.png', false])
   })
 
   it('a part the type leaves out, or that is empty, goes by the usual names', () => {

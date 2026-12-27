@@ -234,7 +234,7 @@ export default class Page {
         description: this.seo.ogDescription || own || site.ogDescription || home,
         image: image ? absoluteUrl(address, image) || image : null,
         // A picture a wide frame would cut, so a preview shows it small, beside the text.
-        thumbnail: this.seo.thumbnail,
+        narrowImage: this.seo.narrowImage,
         url: canonical,
         siteName: website?.name || null,
       },
