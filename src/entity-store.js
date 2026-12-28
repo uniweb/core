@@ -51,6 +51,46 @@ export default class EntityStore {
     })
   }
 
+  /**
+   * ⭐ THE FETCH THAT FILLS EACH OF A SECTION'S KEYS (`blockFillsOf`) — or, given what a visitor
+   * `chose`, one key's alone, narrowed further: their `where` joined to the fetch's own, their `sort`
+   * in place of its, and `limit` records in place of as many as it takes. The query stays as saved,
+   * so a choice takes less of what the section was given and never more than its query holds.
+   *
+   * `resolve` and `fetch` take the same `chose`, so a section that asks one key again gets it by the
+   * plan that filled it the first time: whole or brief, without its page's record, and linked.
+   *
+   * ⭐ The question is made here and not by the caller, kit's `useRecords`: a published foundation keeps
+   * the kit it was built with, and a question it had made itself would keep the form of that day. The
+   * form changed on 2026-09-14, and nothing reads the old one.
+   *
+   * @param {Object} block - a Block, or an object shaped like one (`blockFillsOf`)
+   * @param {Object|null} meta - its component's runtime meta
+   * @param {{ key: string, where?: Object, sort?: string, limit?: number }} [chose]
+   * @param {Object|null} [route] - its page's route query, when the caller has worked it out
+   * @returns {Map<string, { cfg: Object, held: *, whole: boolean, single: boolean }>} empty when no fetch
+   *   fills the chosen key
+   */
+  fills(block, meta, chose, route = blockRouteQuery(block)) {
+    const fills = blockFillsOf(block, meta, route)
+    if (!chose) return fills
+    const fill = fills.get(chose.key)
+    if (!fill) return new Map()
+    const narrow = fill.cfg.narrow || {}
+    const and = [narrow.where, chose.where].filter(Boolean)
+    const cfg = {
+      ...fill.cfg,
+      narrow: {
+        ...narrow,
+        where: and[1] ? { and } : and[0],
+        sort: chose.sort || narrow.sort,
+        limit: chose.limit || narrow.limit,
+      },
+    }
+    // Not what the block holds for that fetch, a static build's answer to it as the author wrote it.
+    return new Map([[chose.key, { ...fill, cfg, held: undefined }]])
+  }
+
   /** The filling config of each key — what `_applyRecordRoutes` links records by. */
   _configs(fills) {
     return new Map([...fills].map(([key, { cfg }]) => [key, cfg]))
@@ -164,12 +204,15 @@ export default class EntityStore {
    * `ready` only when every relevant entry is cached, otherwise `pending`
    * (caller falls through to `fetch()` to populate and await).
    *
+   * @param {Object} block
+   * @param {Object|null} meta
+   * @param {Object} [chose] - one key asked again, narrowed by a visitor's choice (`fills`)
    * @returns {{ status: 'ready'|'pending'|'none', data: Object|null }}
    */
-  resolve(block, meta) {
+  resolve(block, meta, chose) {
     const dispatcher = this.website?.fetcher
     const route = blockRouteQuery(block)
-    const fills = blockFillsOf(block, meta, route)
+    const fills = this.fills(block, meta, chose, route)
     if (fills.size === 0) return { status: 'none', data: null }
 
     const ctx = this._ctx(block)
@@ -201,14 +244,15 @@ export default class EntityStore {
    * @param {Object} [options.dispatcher] - ⭐ Fetch through this one instead of the graph's: a
    *   host's data step holds the request's transport and a cache of its own (`Website#dispatcherFor`).
    *   The plan is the same; only where the answers come from and land differs.
+   * @param {Object} [options.chose] - one key asked again, narrowed by a visitor's choice (`fills`)
    * @returns {Promise<{ data: Object|null, errors: Object|null }>} `data` keyed by
    *   binding key; `errors` keyed the same way, `null` when every fetch succeeded.
    */
-  async fetch(block, meta, { signal, dispatcher = this.website?.fetcher } = {}) {
+  async fetch(block, meta, { signal, dispatcher = this.website?.fetcher, chose } = {}) {
     if (!dispatcher) return { data: null, errors: null }
 
     const route = blockRouteQuery(block)
-    const fills = blockFillsOf(block, meta, route)
+    const fills = this.fills(block, meta, chose, route)
     if (fills.size === 0) return { data: null, errors: null }
 
     const ctx = this._ctx(block, { signal })

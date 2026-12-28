@@ -1448,3 +1448,93 @@ describe('a parametric page\'s record is one of its route query\'s SET — past 
     expect(result.data.posts).toEqual(posts.slice(0, 2))
   })
 })
+
+describe('⭐ one key asked again, narrowed by what a visitor chose (`fills`, and `chose` in `resolve` and `fetch`)', () => {
+  // A list too long to load whole comes to its section a page at a time. What a visitor picks is among
+  // the query's records and not among those the section holds, so its own fetch is asked again.
+  const people = Array.from({ length: 12 }, (_, i) => ({ $uuid: `p${i}`, $name: `p${i}`, name: `N${String(i).padStart(2, '0')}`, unit: i % 2 ? 'arts' : 'science', active: i !== 2, listed: true }))
+  const own = { query: 'staff', as: 'people', where: { active: true }, limit: 3 }
+  const QUERIES = { staff: { schema: '@/person', where: { listed: true }, sort: 'name', limit: 10 } }
+  const harness = ({ services = { records: '/_query/{locale}' } } = {}) => {
+    const h = makeHarness({ fetcherImpl: (req) => Promise.resolve({ data: evaluateQuery(people, req) }) })
+    h.website.config = { queries: QUERIES, services }
+    return h
+  }
+  const meta = declaring('people')
+
+  it('the query stays as saved; the choice joins the fetch\'s condition, and takes the place of its order and count', () => {
+    const { entityStore, website } = harness()
+    const block = makeBlock({ fetch: own }, website)
+    const asked = entityStore.fills(block, meta, { key: 'people', where: { unit: 'science' }, sort: 'name desc', limit: 7 }).get('people').cfg
+    const given = entityStore.fills(block, meta).get('people').cfg
+    expect(asked.narrow).toEqual({ where: { and: [{ active: true }, { unit: 'science' }] }, sort: 'name desc', limit: 7 })
+    expect(given.narrow).toEqual({ where: { active: true }, limit: 3 })
+    const set = ({ narrow, ...rest }) => rest
+    expect(set(asked)).toEqual(set(given))
+    expect(set(asked)).toMatchObject({ schema: '@/person', where: { listed: true }, sort: 'name', limit: 10 })
+  })
+
+  it('what the visitor leaves out is the fetch\'s own, and either condition alone goes alone', () => {
+    const { entityStore, website } = harness()
+    const cfg = (fetch, chose) => entityStore.fills(makeBlock({ fetch }, website), meta, { key: 'people', ...chose }).get('people').cfg
+    expect(cfg(own, { limit: 4 }).narrow).toEqual({ where: { active: true }, limit: 4 })
+    expect(cfg({ query: 'staff', as: 'people' }, { where: { unit: 'arts' } }).narrow).toEqual({ where: { unit: 'arts' } })
+    // nothing chosen of a fetch that takes everything: the same question, and so the same cache entry
+    expect(deriveCacheKey(cfg({ query: 'staff', as: 'people' }, {}))).toBe(deriveCacheKey(entityStore.fills(makeBlock({ fetch: { query: 'staff', as: 'people' } }, website), meta).get('people').cfg))
+  })
+
+  it('⛔ a choice never reaches past what the author bounds: not by an `or`, and not by a count', async () => {
+    const { entityStore, website } = harness()
+    const block = makeBlock({ fetch: own }, website)
+    const { data } = await entityStore.fetch(block, meta, { chose: { key: 'people', where: { or: [{ active: false }, { unit: 'science' }] }, limit: 100 } })
+    expect(data.people.map((p) => p.$uuid)).toEqual(['p0', 'p4', 'p6', 'p8']) // p2 is not active, and p10 is past the query's ten
+  })
+
+  it('asks that one key: `pending`, then fetched, then `ready` from the cache with the same records', async () => {
+    const { entityStore, website, fetcherSpy } = harness()
+    const block = makeBlock({ fetch: [own, { query: 'staff', as: 'teams' }] }, website)
+    const chose = { key: 'people', where: { unit: 'arts' }, limit: 2 }
+    expect(entityStore.resolve(block, declaring('people', 'teams'), chose)).toEqual({ status: 'pending', data: null })
+    const { data, errors } = await entityStore.fetch(block, declaring('people', 'teams'), { chose })
+    expect(errors).toBeNull()
+    expect(Object.keys(data)).toEqual(['people'])
+    expect(data.people.map((p) => p.$uuid)).toEqual(['p1', 'p3'])
+    expect(entityStore.resolve(block, declaring('people', 'teams'), chose)).toEqual({ status: 'ready', data })
+    expect(fetcherSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('on a record\'s own page, the others still leave it out, and their count is still of the others', async () => {
+    const { entityStore, website } = harness()
+    const page = makePage({ dynamicContext: { paramName: 'slug', paramValue: 'p4', params: { slug: 'p4', path: 'p4', dir: '' } }, parent: makePage({ fetch: { query: 'staff', as: 'staff' } }) })
+    const block = makeBlock({ fetch: { ...own, current: 'exclude' }, page }, website)
+    const { data } = await entityStore.fetch(block, meta, { chose: { key: 'people', where: { unit: 'science' }, limit: 2 } })
+    expect(data.people.map((p) => p.$uuid)).toEqual(['p0', 'p6'])
+  })
+
+  it('what a static build left in the section for the fetch is not the answer to a choice', async () => {
+    const { entityStore, website } = harness({ services: null })
+    // held under the fetch's own key, which the component calls `people`
+    const block = makeBlock({ fetch: { query: 'staff', as: 'staff', limit: 3 }, heldData: { staff: people.slice(0, 3) } }, website)
+    const typed = { data: { people: '@/person' } }
+    expect(entityStore.resolve(block, typed).data.people).toHaveLength(3)
+    const chose = { key: 'people', where: { unit: 'arts' }, limit: 4 }
+    expect(entityStore.resolve(block, typed, chose).status).toBe('pending')
+    expect((await entityStore.fetch(block, typed, { chose })).data.people.map((p) => p.$uuid)).toEqual(['p1', 'p3', 'p5', 'p7'])
+  })
+
+  it('records link to their page, as the ones it was given do', async () => {
+    const { entityStore, website } = harness()
+    website.recordPageFor = (query) => (query === 'staff' ? { route: '/people/:uuid', paramName: 'uuid' } : null)
+    const { data } = await entityStore.fetch(makeBlock({ fetch: own }, website), meta, { chose: { key: 'people', where: { unit: 'arts' } } })
+    expect(data.people[0].$route).toBe('/people/p1')
+  })
+
+  it('a key no fetch fills asks nothing', async () => {
+    const { entityStore, website, fetcherSpy } = harness()
+    const block = makeBlock({ fetch: own, heldData: {} }, website)
+    expect(entityStore.fills(block, declaring('news'), { key: 'news' }).size).toBe(0)
+    expect(entityStore.resolve(block, declaring('news'), { key: 'news' })).toEqual({ status: 'none', data: null })
+    expect(await entityStore.fetch(block, declaring('news'), { chose: { key: 'news' } })).toEqual({ data: null, errors: null })
+    expect(fetcherSpy).not.toHaveBeenCalled()
+  })
+})
