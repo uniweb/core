@@ -8,6 +8,7 @@ import { evaluateQuery } from '../src/query-evaluation.js'
 // Derived, never re-spelled: the convention is pinned once, in
 // `tests/data-paths.test.js`. See the note there before pinning it again.
 import { queryDataUrl } from '../src/data-paths.js'
+import { blockFetchOptions } from '../src/page-data.js'
 
 /**
  * Build a minimal Website-shaped stub with a real FetcherDispatcher and
@@ -944,6 +945,25 @@ describe('`$route` through a real Website — a list on any page links to its qu
     const resolved = resolveFetchConfigs([fetch], { queries: w.config.queries, locale: 'en', defaultLocale: 'en' }).get('articles')
     w.dataStore.set(deriveCacheKey(resolved), { data: records })
     expect(w.entityStore.resolve(homeBlock(w, fetch), ANY).data.articles[0].$route).toBe('/news/first')
+  })
+
+  // A page's URL holds what ITS route query names its records by. A fetch that picks the page may be of
+  // another query, whose own `:slug` is something else (2026-12-28).
+  it('a picked page\'s URL is filled by that page\'s rule, never by the fetch\'s query\'s', () => {
+    const w = site()
+    w.config.queries.onTopic = { schema: '@std/article', where: { tags: ':slug' } }
+    const linkOf = (fetch, record) => {
+      const block = homeBlock(w, fetch)
+      const [[key, resolved]] = resolveFetchConfigs([fetch], blockFetchOptions(block))
+      w.dataStore.set(deriveCacheKey(resolved), { data: [record] })
+      return w.entityStore.resolve(block, ANY).data[key][0].$route
+    }
+    const article = { $name: 'first', slug: 'by-slug', tags: ['design', 'craft'] }
+    // a parametric query's articles, at the blog's page: by name, not `/blog/design`
+    expect(linkOf({ query: 'onTopic', as: 'articles', detailPage: 'page:article-detail' }, article)).toBe('/blog/first')
+    // the other way round: a plain list, at a page whose query names its records by `slug`
+    w.config.queries.news.where = { slug: ':slug' }
+    expect(linkOf({ query: 'articles', as: 'articles', detailPage: 'page:news-detail' }, article)).toBe('/news/by-slug')
   })
 })
 

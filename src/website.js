@@ -12,7 +12,7 @@ import ObservableState from './observable-state.js'
 import { normalizeSeo } from './seo.js'
 import { siteAddress, pageUrl } from './site-address.js'
 import { resolveDefaultLocale, localeLabel } from './locale-config.js'
-import { isDynamicRoute, matchDynamicRoute, applyRecordHead, routeBinding, routeParamName, parentRouteOf } from './route-match.js'
+import { isDynamicRoute, matchDynamicRoute, applyRecordHead, routeBinding, routeFieldOf, routeParamName, parentRouteOf } from './route-match.js'
 import { resolveFetchConfigs, pageRouteQuery, recordPages } from './fetch-config.js'
 import { declaredKeys, previewFor } from './data-keys.js'
 import { pageRecordConfig, planFor, runPlanSync } from './page-data.js'
@@ -997,27 +997,51 @@ export default class Website {
    */
   recordPageFor(query) {
     if (typeof query !== 'string' || !query) return null
-    if (!this._recordPages) {
-      // ⭐ Every page, by the route PATTERN it answers to — the entity store's reading
-      // (`blockRouteQuery`). A static build replaces a parametric page with one concrete page per
-      // record (`expandDynamicPages`), each carrying its template's route as
-      // `dynamicContext.templateRoute`; the payload it prerenders and hydrates holds those,
-      // and no template. ⛔ Read from the templates alone, this found no page there, and
-      // no record of a prerendered site had a link (measured on the `dynamic` template).
-      this._recordPages = recordPages(this.pages, {
-        routeOf: (page) => page?.dynamicContext?.templateRoute ?? page?.route,
-        parentOf: (page) => page?.parent ?? null,
-        fetchOf: (page) => page?.fetch,
-        sectionsOf: (page) => page?._bodySections,
-        site: this.config?.fetch,
-      })
-    }
+    this._recordPages ??= recordPages(this.pages, this._pageAccess())
     const found = this._recordPages.get(query)
     if (!found) return null
     return {
       route: this.translateRoute(found.route),
       paramName: routeParamName(found.route, found.page?.dynamicContext?.paramName ?? found.page?.paramName),
     }
+  }
+
+  /**
+   * How the rules in `./fetch-config.js` read this graph's pages (`recordPages`, `pageRouteQuery`).
+   *
+   * ⭐ A page goes by the route PATTERN it answers to — the entity store's reading
+   * (`blockRouteQuery`). A static build replaces a parametric page with one concrete page per
+   * record (`expandDynamicPages`), each carrying its template's route as
+   * `dynamicContext.templateRoute`; the payload it prerenders and hydrates holds those,
+   * and no template. ⛔ Read from the templates alone, `recordPageFor` found no page there, and
+   * no record of a prerendered site had a link (measured on the `dynamic` template).
+   * @private
+   */
+  _pageAccess() {
+    return {
+      routeOf: (page) => page?.dynamicContext?.templateRoute ?? page?.route,
+      parentOf: (page) => page?.parent ?? null,
+      fetchOf: (page) => page?.fetch,
+      sectionsOf: (page) => page?._bodySections,
+      site: this.config?.fetch,
+    }
+  }
+
+  /**
+   * The record field that fills the URL of a page a fetch picked with `detailPage`: the one THAT
+   * page's route query binds `:slug` to (`routeFieldOf`), or null for the record's `$name`.
+   *
+   * ⛔ Until 2026-12-28 the fetch's own query was asked. So a list from a parametric query,
+   * `where: { tags: :slug }`, pointed at the blog's page linked its articles to `/blog/<tag>`; and an
+   * API's list pointed at a page whose query names its records by a field had no link at all.
+   *
+   * @param {string} pageRef - as `resolveDetailPageTemplate` takes it
+   * @returns {string|null}
+   */
+  detailPageField(pageRef) {
+    const page = this._pageByRef(pageRef.replace(/^page:/, ''))
+    const query = page && pageRouteQuery(page, this._pageAccess())?.config?.query
+    return routeFieldOf(this.config?.queries?.[query])
   }
 
   /**

@@ -148,9 +148,9 @@ export default class EntityStore {
     for (const [key, cfg] of configs) {
       const items = data[key]
       if (!Array.isArray(items) || items.length === 0) continue
-      const template = recordRouteTemplate(cfg, website)
+      const [template, field] = recordRouteTemplate(cfg, website)
       if (!template) continue
-      const linked = items.map((item) => withRecordRoute(item, template, cfg.routeField))
+      const linked = items.map((item) => withRecordRoute(item, template, field))
       // an unchanged list keeps its identity, so a render that re-links changes nothing
       if (linked.some((item, i) => item !== items[i])) data[key] = linked
     }
@@ -298,7 +298,9 @@ function reportFetchFailure(dev, block, key, cfg, message) {
 }
 
 /**
- * The route template a fetch's records link to — its `detailPage`, else its query's page.
+ * The route template a fetch's records link to — its `detailPage`, else its query's page — and the
+ * record field that fills it, which is that page's to say: a picked page's own route query, or this
+ * query, whose page it is.
  *
  * ⭐ A `detailPage` that no longer resolves — its page deleted, or no longer parametric —
  * falls back to the query's own page rather than taking every card's link away: the
@@ -307,14 +309,14 @@ function reportFetchFailure(dev, block, key, cfg, message) {
  *
  * @param {Object} cfg - a resolved config
  * @param {Object} website
- * @returns {string|null}
+ * @returns {[string|null|undefined, (string|null)?]} the template, or nothing for no link; the field
  */
 function recordRouteTemplate(cfg, website) {
   if (cfg?.detailPage) {
     const picked = website.resolveDetailPageTemplate?.(cfg.detailPage)
-    if (picked) return picked
+    if (picked) return [picked, website.detailPageField?.(cfg.detailPage)]
   }
-  return typeof cfg?.query === 'string' ? (website.recordPageFor?.(cfg.query)?.route ?? null) : null
+  return typeof cfg?.query === 'string' ? [website.recordPageFor?.(cfg.query)?.route, cfg.routeField] : []
 }
 
 /**
