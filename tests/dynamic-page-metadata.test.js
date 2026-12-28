@@ -287,6 +287,12 @@ describe('the record describes its page by its text — `recordDescription` (202
     expect(described(w, 'rich')).toBe('In short.')
   })
 
+  it('⭐ a record with a `summary` describes its page with it (2026-12-28)', () => {
+    const w = site(LIVE)
+    w.dataStore.set(recordKey(w, 'ridge'), { data: [{ $name: 'ridge', title: 'Ridge', summary: 'Four hours along the ridge' }] })
+    expect(described(w, 'ridge')).toBe('Four hours along the ridge')
+  })
+
   it('with no text to describe it, the page has no description — never `[object Object]`', () => {
     const w = site(LIVE)
     w.dataStore.set(recordKey(w, 'rich'), { data: [{ $name: 'rich', title: 'Rich', description: body }] })

@@ -352,12 +352,19 @@ export function recordImage(record) {
  * ONE RULE, read where `recordTitle` is: the parametric page (`Website._createDynamicPage`), the
  * static build's page expansion, and the record search index (`@uniweb/projections`).
  *
- *     description  →  excerpt
+ *     description  →  summary  →  excerpt
  *
  * `$description` comes first, as `$title` does in `recordTitle`: what the record's type says of it.
+ * A type that has both a `description` and a `summary` keeps the first for search engines and link
+ * previews, and the second for its card. `excerpt` comes last, since a static build can make one from
+ * the start of the record's text. ⛔ Until 2026-12-28 a `summary` was passed over, so every page about
+ * a record that had one was described by the same words, its template page's own [Diego, 2026-12-28].
+ *
+ * ⚠️ `describedBy` (`foundation/entity-previews.js`, @uniweb/build) takes the same names in this order,
+ * for a type with a function; `build/tests/entity-previews.test.js` holds the two together.
  *
  * Only a non-empty string describes a record. A rich-text field named `description` is a
- * document, which this rule cannot write into a meta tag, so it is passed over for `excerpt`.
+ * document, which this rule cannot write into a meta tag, so it is passed over for the next.
  * ⛔ Until 2026-11-06 the page and the build took either field as it came, so a rich-text
  * `description` described the page as `[object Object]`, and the search index never read
  * either: its excerpt was the record's strings run together, icon names and colours included,
@@ -368,7 +375,7 @@ export function recordImage(record) {
  */
 export function recordDescription(record) {
   if (!record || typeof record !== 'object') return undefined
-  for (const value of [record.$description, record.description, record.excerpt]) {
+  for (const value of [record.$description, record.description, record.summary, record.excerpt]) {
     if (typeof value === 'string' && value.trim() !== '') return value
   }
   return undefined

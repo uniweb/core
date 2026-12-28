@@ -428,15 +428,19 @@ describe('the placement handle — `$name`, and nothing else', () => {
     expect(recordTitle({ $name: 'launch-video', $label: '  ' })).toBe('launch-video')
   })
 
-  it('recordDescription — `description`, then `excerpt`, text only (2026-11-06)', () => {
-    expect(recordDescription({ description: 'Short.', excerpt: 'Not this' })).toBe('Short.')
+  it('recordDescription — `description`, then `summary` (2026-12-28), then `excerpt`, text only (2026-11-06)', () => {
+    expect(recordDescription({ description: 'Short.', summary: 'Nor this', excerpt: 'Not this' })).toBe('Short.')
+    // ⛔ A `summary` was passed over until then, and the page kept its template's own words.
+    expect(recordDescription({ summary: 'In a line.' })).toBe('In a line.')
+    expect(recordDescription({ summary: 'In a line.', excerpt: 'Not this' })).toBe('In a line.')
     expect(recordDescription({ excerpt: 'From the excerpt' })).toBe('From the excerpt')
     // ⛔ A rich-text body named `description` was the page's meta description as `[object Object]`.
     const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Body' }] }] }
-    expect(recordDescription({ description: doc, excerpt: 'The excerpt' })).toBe('The excerpt')
-    expect(recordDescription({ description: doc })).toBeUndefined()
-    expect(recordDescription({ description: '  ', excerpt: '' })).toBeUndefined()
-    expect(recordDescription({ description: 42 })).toBeUndefined()
+    expect(recordDescription({ description: doc, summary: 'In a line.' })).toBe('In a line.')
+    expect(recordDescription({ description: doc, summary: doc, excerpt: 'The excerpt' })).toBe('The excerpt')
+    expect(recordDescription({ description: doc, summary: ['One', 'Two'] })).toBeUndefined()
+    expect(recordDescription({ description: '  ', summary: ' ', excerpt: '' })).toBeUndefined()
+    expect(recordDescription({ description: 42, summary: true })).toBeUndefined()
     expect(recordDescription({})).toBeUndefined()
     expect(recordDescription(null)).toBeUndefined()
   })
